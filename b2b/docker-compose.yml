@@ -2,12 +2,30 @@ name: lcdc-b2b
 
 services:
   api:
+    build: ./servicios/api
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-lcdc}:${POSTGRES_PASSWORD:-lcdc_demo}@db:5432/${POSTGRES_DB:-lcdc_b2b}
+      CATALOGO_PATH: /catalogo/productos.json
+      DATOS_DIR: /datos
+      FOTOS_URL: http://localhost:4180
+      MOCK_URL: http://api-falsa:4100
+    volumes:
+      - ../frontend/assets/colt/productos.json:/catalogo/productos.json:ro
+      - ./datos:/datos:ro
+    ports:
+      - "4100:4100"
+    depends_on:
+      db:
+        condition: service_healthy
+      api-falsa:
+        condition: service_started
+
+  # Servidor falso del contrato. La API le pasa las rutas que todavía no tiene.
+  api-falsa:
     image: stoplight/prism:4
     command: mock -h 0.0.0.0 -p 4100 /contrato/openapi.yaml
     volumes:
       - ./paquetes/contrato:/contrato:ro
-    ports:
-      - "4100:4100"
 
   db:
     image: postgres:16-alpine
@@ -19,6 +37,10 @@ services:
       - "4170:5432"
     volumes:
       - db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-lcdc} -d ${POSTGRES_DB:-lcdc_b2b}"]
+      interval: 2s
+      retries: 30
 
   correo:
     image: axllent/mailpit:latest
