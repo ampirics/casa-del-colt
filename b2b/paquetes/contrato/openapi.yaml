@@ -1,0 +1,653 @@
+openapi: 3.0.3
+info:
+  title: LCDC Autopartes B2B
+  version: 0.1.0
+  description: Contrato de la API de la demo. Versión inicial; se cambia por PR con aviso a los cuatro.
+servers:
+  - url: http://localhost:4100
+tags:
+  - name: sesion
+  - name: catalogo
+  - name: carrito
+  - name: pedidos
+  - name: cuenta
+  - name: pagos
+  - name: devoluciones
+  - name: asistente
+  - name: backoffice
+  - name: demo
+paths:
+  /v1/sesion:
+    post:
+      tags: [sesion]
+      summary: Iniciar sesión
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [usuario, clave]
+              properties:
+                usuario: { type: string, example: dueno@rap.demo }
+                clave: { type: string }
+      responses:
+        "200":
+          description: Sesión iniciada
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Sesion" }
+        "401": { description: Usuario o clave incorrectos }
+  /v1/catalogo/categorias:
+    get:
+      tags: [catalogo]
+      summary: Categorías
+      responses:
+        "200":
+          description: Lista
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Categoria" }
+  /v1/catalogo/vehiculos:
+    get:
+      tags: [catalogo]
+      summary: Marcas, modelos, años y motores para el selector de vehículo
+      parameters:
+        - { name: marca, in: query, schema: { type: string } }
+        - { name: modelo, in: query, schema: { type: string } }
+        - { name: anio, in: query, schema: { type: integer } }
+      responses:
+        "200":
+          description: Opciones del siguiente nivel
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  nivel: { type: string, enum: [marca, modelo, anio, motor], example: modelo }
+                  opciones:
+                    type: array
+                    items: { type: string }
+                    example: [Accent, Santa Fe, Tucson]
+  /v1/catalogo/piezas:
+    get:
+      tags: [catalogo]
+      summary: Buscar piezas
+      parameters:
+        - { name: q, in: query, description: "Código, referencia de fábrica o descripción", schema: { type: string } }
+        - { name: vehiculo, in: query, description: "marca|modelo|año|motor", schema: { type: string, example: "Hyundai|Tucson|2016|2.0" } }
+        - { name: categoria, in: query, schema: { type: string } }
+        - { name: marca, in: query, schema: { type: string } }
+        - { name: existencia, in: query, schema: { type: string, enum: [disponible, pocas, sin] } }
+        - { name: pagina, in: query, schema: { type: integer, default: 1 } }
+      responses:
+        "200":
+          description: Resultados
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  total: { type: integer, example: 14 }
+                  pagina: { type: integer, example: 1 }
+                  piezas:
+                    type: array
+                    items: { $ref: "#/components/schemas/PiezaResumen" }
+  /v1/catalogo/piezas/{codigo}:
+    get:
+      tags: [catalogo]
+      summary: Detalle de una pieza
+      parameters:
+        - { name: codigo, in: path, required: true, schema: { type: string, example: LC101689 } }
+      responses:
+        "200":
+          description: Detalle
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PiezaDetalle" }
+        "404": { description: No existe }
+  /v1/carrito:
+    get:
+      tags: [carrito]
+      summary: Carrito actual
+      responses:
+        "200":
+          description: Carrito
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Carrito" }
+  /v1/carrito/lineas/{codigo}:
+    put:
+      tags: [carrito]
+      summary: Agregar una pieza o cambiar su cantidad
+      parameters:
+        - { name: codigo, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [cantidad]
+              properties:
+                cantidad: { type: integer, minimum: 1, example: 4 }
+      responses:
+        "200":
+          description: Carrito actualizado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Carrito" }
+    delete:
+      tags: [carrito]
+      summary: Quitar una pieza
+      parameters:
+        - { name: codigo, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Carrito actualizado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Carrito" }
+  /v1/pedidos/rapido/validar:
+    post:
+      tags: [pedidos]
+      summary: Validar líneas de pedido rápido por código y cantidad
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                lineas:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      codigo: { type: string, example: LC101689 }
+                      cantidad: { type: integer, example: 4 }
+      responses:
+        "200":
+          description: Resultado línea por línea
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    codigo: { type: string, example: LC101689 }
+                    cantidad: { type: integer, example: 4 }
+                    resultado: { type: string, enum: [encontrado, sin_existencia, no_existe], example: encontrado }
+                    pieza: { $ref: "#/components/schemas/PiezaResumen" }
+  /v1/pedidos:
+    get:
+      tags: [pedidos]
+      summary: Pedidos de la tienda
+      parameters:
+        - { name: estado, in: query, schema: { $ref: "#/components/schemas/EstadoPedido" } }
+      responses:
+        "200":
+          description: Lista
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Pedido" }
+    post:
+      tags: [pedidos]
+      summary: Enviar el carrito como pedido
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                canal: { type: string, enum: [app, web, whatsapp], example: app }
+                nota: { type: string }
+      responses:
+        "201":
+          description: Pedido recibido
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Pedido" }
+        "423": { description: Tienda bloqueada por atraso }
+  /v1/pedidos/{id}:
+    get:
+      tags: [pedidos]
+      summary: Detalle y línea de tiempo
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, example: P-26-10871 } }
+      responses:
+        "200":
+          description: Pedido
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Pedido" }
+  /v1/cuenta/credito:
+    get:
+      tags: [cuenta]
+      summary: Límite, usado y disponible
+      responses:
+        "200":
+          description: Crédito
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Credito" }
+  /v1/cuenta/facturas:
+    get:
+      tags: [cuenta]
+      summary: Facturas y notas de crédito
+      parameters:
+        - { name: estado, in: query, schema: { type: string, enum: [pendiente, vencida, pagada] } }
+      responses:
+        "200":
+          description: Lista
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Factura" }
+  /v1/pagos:
+    post:
+      tags: [pagos]
+      summary: Iniciar un pago con tarjeta o registrar una transferencia
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [metodo, monto, facturas]
+              properties:
+                metodo: { type: string, enum: [tarjeta, transferencia], example: tarjeta }
+                monto: { type: number, example: 35518 }
+                facturas: { type: array, items: { type: string }, example: [F-0045120] }
+                comprobante_url: { type: string, nullable: true }
+      responses:
+        "201":
+          description: Pago creado. Con tarjeta devuelve la dirección de la página de pago.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Pago" }
+  /v1/pagos/{id}:
+    get:
+      tags: [pagos]
+      summary: Estado de un pago
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Pago
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Pago" }
+  /v1/devoluciones:
+    get:
+      tags: [devoluciones]
+      summary: Solicitudes de la tienda
+      responses:
+        "200":
+          description: Lista
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Devolucion" }
+    post:
+      tags: [devoluciones]
+      summary: Solicitar una devolución desde una factura
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [factura, codigo, cantidad, motivo]
+              properties:
+                factura: { type: string, example: F-0045120 }
+                codigo: { type: string, example: LC101689 }
+                cantidad: { type: integer, example: 1 }
+                motivo: { type: string, example: No corresponde a la versión del vehículo }
+                foto_url: { type: string, nullable: true }
+      responses:
+        "201":
+          description: Solicitud creada
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Devolucion" }
+  /v1/asistente/preguntas:
+    get:
+      tags: [asistente]
+      summary: Preguntas predefinidas según el rol
+      responses:
+        "200":
+          description: Lista
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    id: { type: string, example: que-me-falta }
+                    texto: { type: string, example: "¿Qué me falta de lo que pido siempre?" }
+  /v1/asistente/preguntas/{id}:
+    post:
+      tags: [asistente]
+      summary: Respuesta armada con los datos de la tienda
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Respuesta
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  texto: { type: string, example: Sueles pedir estas 4 piezas cada mes y no las has pedido en noviembre. }
+                  piezas:
+                    type: array
+                    items: { $ref: "#/components/schemas/PiezaResumen" }
+                  accion: { type: string, nullable: true, example: agregar_todo_al_carrito }
+  /v1/bo/dashboard:
+    get:
+      tags: [backoffice]
+      summary: Indicadores del día
+      responses:
+        "200":
+          description: Dashboard
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ventas_hoy: { type: number, example: 486320 }
+                  fuera_de_horario: { type: integer, example: 14 }
+                  en_espera_de_credito: { type: integer, example: 3 }
+                  devoluciones_abiertas: { type: integer, example: 5 }
+                  tiendas_activas: { type: integer, example: 4 }
+                  por_canal:
+                    type: object
+                    properties:
+                      app: { type: integer, example: 21 }
+                      web: { type: integer, example: 9 }
+                      whatsapp: { type: integer, example: 12 }
+                  ventas_por_hora:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        hora: { type: integer, example: 10 }
+                        monto: { type: number, example: 64200 }
+  /v1/bo/pedidos:
+    get:
+      tags: [backoffice]
+      summary: Bandeja de pedidos
+      parameters:
+        - { name: canal, in: query, schema: { type: string, enum: [app, web, whatsapp] } }
+        - { name: estado, in: query, schema: { $ref: "#/components/schemas/EstadoPedido" } }
+        - { name: fuera_de_horario, in: query, schema: { type: boolean } }
+      responses:
+        "200":
+          description: Lista
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Pedido" }
+  /v1/bo/pedidos/{id}/estado:
+    post:
+      tags: [backoffice]
+      summary: Aprobar, rechazar o avanzar el despacho
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [estado]
+              properties:
+                estado: { $ref: "#/components/schemas/EstadoPedido" }
+                motivo: { type: string, nullable: true }
+      responses:
+        "200":
+          description: Pedido actualizado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Pedido" }
+  /v1/bo/demanda-no-atendida:
+    get:
+      tags: [backoffice]
+      summary: Piezas pedidas que no hay o no se venden
+      responses:
+        "200":
+          description: Lista
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    descripcion: { type: string, example: Bomba de agua Ford Ranger 2.2 }
+                    veces: { type: integer, example: 7 }
+                    tiendas: { type: integer, example: 3 }
+                    en_catalogo: { type: boolean, example: false }
+  /v1/bo/reglas:
+    get:
+      tags: [backoffice]
+      summary: Interruptores de reglas
+      responses:
+        "200":
+          description: Reglas
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Regla" }
+  /v1/bo/reglas/{clave}:
+    put:
+      tags: [backoffice]
+      summary: Cambiar una regla
+      parameters:
+        - { name: clave, in: path, required: true, schema: { type: string, example: bloqueo_por_atraso } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                valor: { type: string, example: "on" }
+      responses:
+        "200":
+          description: Regla actualizada
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Regla" }
+  /v1/demo/acciones:
+    post:
+      tags: [demo]
+      summary: Acciones de la consola de la demo
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [accion]
+              properties:
+                accion:
+                  type: string
+                  enum: [tumbar_sap, restaurar_sap, pedido_nocturno, adelantar_reloj, generar_factura, emitir_nota_credito, reiniciar_datos]
+                  example: tumbar_sap
+                tienda: { type: string, nullable: true, example: rap }
+      responses:
+        "200":
+          description: Hecho
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean, example: true }
+                  mensaje: { type: string, example: SAP simulado fuera de línea }
+components:
+  schemas:
+    Sesion:
+      type: object
+      properties:
+        token: { type: string, example: demo-token }
+        usuario: { type: string, example: dueno@rap.demo }
+        rol:
+          type: string
+          enum: [tienda-dueno, tienda-comprador, lcdc-ventas, lcdc-credito, lcdc-almacen, lcdc-gerencia, ampirics-admin]
+          example: tienda-dueno
+        tienda:
+          type: object
+          nullable: true
+          properties:
+            id: { type: string, example: rap }
+            nombre: { type: string, example: Repuestos Rap }
+    Categoria:
+      type: object
+      properties:
+        id: { type: string, example: baterias }
+        nombre: { type: string, example: Baterías }
+        icono: { type: string, example: cat-bateria }
+    EstadoPedido:
+      type: string
+      enum: [recibido, en_espera_de_credito, aprobado, en_preparacion, despachado, entregado, rechazado]
+      example: en_preparacion
+    Existencia:
+      type: string
+      enum: [disponible, pocas, sin]
+      example: disponible
+    PiezaResumen:
+      type: object
+      properties:
+        codigo: { type: string, example: LC101689 }
+        nombre: { type: string, example: Bateria Mega Tron Plus MTP-24 INTERSTATE }
+        marca: { type: string, example: INTERSTATE }
+        referencia: { type: string, example: MTP-24 }
+        precio: { type: number, example: 8000 }
+        existencia: { $ref: "#/components/schemas/Existencia" }
+        foto: { type: string, nullable: true, example: "http://localhost:4180/productos/IM000290-1l_1992-95_sp1142_2.jpg" }
+    PiezaDetalle:
+      allOf:
+        - $ref: "#/components/schemas/PiezaResumen"
+        - type: object
+          properties:
+            fotos: { type: array, items: { type: string } }
+            almacenes:
+              type: array
+              items:
+                type: object
+                properties:
+                  almacen: { type: string, example: Duarte }
+                  cantidad: { type: integer, example: 6 }
+            alternativas:
+              type: array
+              items: { $ref: "#/components/schemas/PiezaResumen" }
+            compatibilidad:
+              type: array
+              items: { type: string }
+              example: ["Hyundai Tucson 2016-2020 · 2.0 L"]
+            se_compra_con:
+              type: array
+              items: { $ref: "#/components/schemas/PiezaResumen" }
+    LineaCarrito:
+      type: object
+      properties:
+        pieza: { $ref: "#/components/schemas/PiezaResumen" }
+        cantidad: { type: integer, example: 4 }
+        subtotal: { type: number, example: 32000 }
+        por_confirmar: { type: boolean, example: false }
+    Carrito:
+      type: object
+      properties:
+        lineas:
+          type: array
+          items: { $ref: "#/components/schemas/LineaCarrito" }
+        subtotal: { type: number, example: 80255.85 }
+        itbis: { type: number, example: 14446.05 }
+        total: { type: number, example: 94701.9 }
+        pasa_del_disponible_por: { type: number, example: 12301.9 }
+    Pedido:
+      type: object
+      properties:
+        id: { type: string, example: P-26-10871 }
+        tienda: { type: string, example: Repuestos Rap }
+        canal: { type: string, enum: [app, web, whatsapp], example: app }
+        estado: { $ref: "#/components/schemas/EstadoPedido" }
+        recibido: { type: string, format: date-time, example: "2026-11-19T23:42:00-04:00" }
+        fuera_de_horario: { type: boolean, example: true }
+        almacen: { type: string, example: Duarte }
+        lineas:
+          type: array
+          items: { $ref: "#/components/schemas/LineaCarrito" }
+        total: { type: number, example: 35518 }
+        orden_sap: { type: string, nullable: true, example: "500214" }
+        en_cola: { type: boolean, example: false }
+        factura: { type: string, nullable: true, example: F-0045120 }
+        historial:
+          type: array
+          items:
+            type: object
+            properties:
+              estado: { $ref: "#/components/schemas/EstadoPedido" }
+              fecha: { type: string, format: date-time, example: "2026-11-20T08:05:00-04:00" }
+    Credito:
+      type: object
+      properties:
+        limite: { type: number, example: 350000 }
+        usado: { type: number, example: 267600 }
+        disponible: { type: number, example: 82400 }
+        plazo_dias: { type: integer, example: 30 }
+        bloqueada: { type: boolean, example: false }
+        facturas_vencidas: { type: integer, example: 0 }
+    Factura:
+      type: object
+      properties:
+        numero: { type: string, example: F-0045120 }
+        tipo: { type: string, enum: [factura, nota_credito], example: factura }
+        fecha: { type: string, format: date, example: "2026-11-02" }
+        vence: { type: string, format: date, example: "2026-12-02" }
+        monto: { type: number, example: 35518 }
+        saldo: { type: number, example: 35518 }
+        estado: { type: string, enum: [pendiente, vencida, pagada], example: pendiente }
+        pdf: { type: string, nullable: true }
+    Pago:
+      type: object
+      properties:
+        id: { type: string, example: PG-00091 }
+        metodo: { type: string, enum: [tarjeta, transferencia], example: tarjeta }
+        monto: { type: number, example: 35518 }
+        estado: { type: string, enum: [iniciado, aprobado, rechazado, por_validar], example: iniciado }
+        pagina_de_pago: { type: string, nullable: true, example: "http://localhost:4150/pagar/PG-00091" }
+        facturas: { type: array, items: { type: string }, example: [F-0045120] }
+    Devolucion:
+      type: object
+      properties:
+        id: { type: string, example: D-00034 }
+        factura: { type: string, example: F-0045120 }
+        codigo: { type: string, example: LC101689 }
+        cantidad: { type: integer, example: 1 }
+        motivo: { type: string, example: No corresponde a la versión del vehículo }
+        estado: { type: string, enum: [recibida, en_revision, nota_emitida, rechazada], example: en_revision }
+        nota_credito: { type: string, nullable: true }
+    Regla:
+      type: object
+      properties:
+        clave: { type: string, example: bloqueo_por_atraso }
+        nombre: { type: string, example: Bloqueo por atraso }
+        descripcion: { type: string, example: Bloquea los pedidos a crédito de tiendas con facturas de más de 60 días. }
+        opciones: { type: array, items: { type: string }, example: ["on", "off"] }
+        valor: { type: string, example: "on" }
+        dias: { type: integer, nullable: true, example: 60 }

@@ -1,0 +1,6 @@
+[
+  { "id": "rap", "nombre": "Repuestos Rap", "ciudad": "Santiago", "limite": 350000, "usado": 267600, "plazo_dias": 30, "bloqueada": false },
+  { "id": "nortenos", "nombre": "Repuestos Norteños", "ciudad": "Santiago", "limite": 250000, "usado": 96300, "plazo_dias": 30, "bloqueada": false },
+  { "id": "santiago", "nombre": "Repuestos y Accesorios Santiago", "ciudad": "Santiago", "limite": 400000, "usado": 388900, "plazo_dias": 30, "bloqueada": true },
+  { "id": "kyp", "nombre": "Repuestos KyP", "ciudad": "Santo Domingo", "limite": 0, "usado": 0, "plazo_dias": 0, "bloqueada": false }
+]

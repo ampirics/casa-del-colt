@@ -1,0 +1,37 @@
+name: lcdc-b2b
+
+services:
+  api:
+    image: stoplight/prism:4
+    command: mock -h 0.0.0.0 -p 4100 /contrato/openapi.yaml
+    volumes:
+      - ./paquetes/contrato:/contrato:ro
+    ports:
+      - "4100:4100"
+
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-lcdc}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-lcdc_demo}
+      POSTGRES_DB: ${POSTGRES_DB:-lcdc_b2b}
+    ports:
+      - "4170:5432"
+    volumes:
+      - db:/var/lib/postgresql/data
+
+  correo:
+    image: axllent/mailpit:latest
+    ports:
+      - "4160:8025"
+      - "4161:1025"
+
+  fotos:
+    image: nginx:alpine
+    volumes:
+      - ../frontend/assets/colt:/usr/share/nginx/html:ro
+    ports:
+      - "4180:80"
+
+volumes:
+  db:

@@ -1,0 +1,68 @@
+# LCDC Autopartes B2B
+
+Plataforma para que los mayoristas de La Casa del Colt pidan solos, a cualquier hora, por app, web o WhatsApp, con el pedido entrando a SAP. Esta carpeta contiene la demo completa: corre entera en una sola máquina, con todo el entorno del cliente simulado.
+
+Lee primero `docs/documento-360.md`.
+
+## Carpetas y dueños
+
+| Carpeta | Contenido | Dueño |
+|---|---|---|
+| `apps/movil` | App móvil del mayorista (18 pantallas) | Cristian |
+| `apps/web` | Portal web del mayorista (10 pantallas) | Roylin |
+| `apps/backoffice` | Backoffice del Colt (14 pantallas) | Yahinniel |
+| `apps/demo` | Consola de la demo y WhatsApp simulado (14 pantallas) | Yahinniel |
+| `servicios` | API, base de datos, simulador de SAP, puente, cola, bot y simuladores de Azul y correo | Emmanuel |
+| `paquetes/contrato` | Contrato de la API (`openapi.yaml`) | Emmanuel, con aviso a los cuatro |
+| `paquetes/marca` | Logo, íconos, fotos escogidas y tokens | Roylin |
+| `datos` | Datos de prueba: tiendas y cuentas | Emmanuel |
+| `diseno` | Archivo de Pencil y prompt de las pantallas | Cristian |
+| `docs` | Documento 360, alcance y división del trabajo | Cristian |
+
+Nadie cambia la carpeta de otro. Lo que cruza de carpeta se propone en `paquetes/contrato` o se le pide a su dueño.
+
+Las reglas de carpetas del resto del repo (`frontend/`, `backend/`) no aplican dentro de `b2b/`.
+
+## Levantar todo
+
+Hace falta Docker. Desde `b2b/`:
+
+```bash
+cp .env.example .env
+docker compose up
+```
+
+| Servicio | Dirección | Estado |
+|---|---|---|
+| API | http://localhost:4100 | Servidor falso generado del contrato, hasta que exista la API real |
+| Portal web | http://localhost:4110 | Por construir |
+| Backoffice | http://localhost:4120 | Por construir |
+| Consola de la demo y WhatsApp simulado | http://localhost:4130 | Por construir |
+| Simulador de SAP | http://localhost:4140 | Por construir |
+| Simulador de Azul | http://localhost:4150 | Por construir |
+| Correo simulado | http://localhost:4160 | Funciona (bandeja con todo lo que se envía; SMTP en el 4161) |
+| Base de datos | localhost:4170 | Funciona (PostgreSQL) |
+| Fotos del catálogo | http://localhost:4180 | Funciona (694 fotos y `productos.json`) |
+
+Cada dueño agrega su servicio a `docker-compose.yml` en el puerto que ya tiene reservado. La app móvil no corre en Docker: corre en el simulador y apunta a `http://localhost:4100`.
+
+Meta: que `docker compose up` levante la demo completa, sin pasos manuales.
+
+## Contrato primero
+
+`paquetes/contrato/openapi.yaml` define los endpoints. Los tres frontends trabajan contra el servidor falso del puerto 4100, que responde con los ejemplos del contrato. Cuando Emmanuel implementa un endpoint, debe devolver esa misma forma. El contrato solo se cambia por PR con aviso a los cuatro.
+
+## Datos de prueba
+
+- Catálogo real: `../frontend/assets/colt/productos.json` (641 piezas) y sus fotos en `../frontend/assets/colt/productos/`. Precios, códigos y marcas salen de ahí; no se inventan.
+- El catálogo no trae cantidades ni almacenes: `servicios` los genera al sembrar la base, siempre igual (semilla fija).
+- `datos/tiendas.json`: las 4 tiendas del piloto con su crédito.
+- `datos/cuentas.json`: una cuenta por rol, solo para la demo.
+
+## Ramas
+
+Base: `cristian/b2b-base` hasta que se una a `integracion/demo-colt`. Ramas por persona con su prefijo (`emmanuel/b2b-api`, `rollin/b2b-web`, `yahinniel/b2b-backoffice`, `cristian/b2b-movil`) y cambios por PR, como dice `docs/equipo/FLUJO-GIT.md`.
+
+## Simulado y real
+
+Cada sistema externo (SAP, Azul, WhatsApp, correo) se conecta por un adaptador con dos versiones. En la demo todas van en `simulado`; se cambian con las variables de `.env`.

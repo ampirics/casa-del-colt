@@ -1,0 +1,12 @@
+{
+  "clave_demo": "Pista2026",
+  "cuentas": [
+    { "usuario": "dueno@rap.demo", "rol": "tienda-dueno", "tienda": "rap", "ve": "Todo: pedir, cuenta, facturas, pagar y usuarios de su tienda" },
+    { "usuario": "compras@rap.demo", "rol": "tienda-comprador", "tienda": "rap", "ve": "Catálogo y pedidos; sin pagos ni usuarios" },
+    { "usuario": "ventas@lcdc.demo", "rol": "lcdc-ventas", "ve": "Pedidos, clientes y solicitudes de registro" },
+    { "usuario": "credito@lcdc.demo", "rol": "lcdc-credito", "ve": "Aprobaciones de crédito, bloqueos y pagos" },
+    { "usuario": "almacen@lcdc.demo", "rol": "lcdc-almacen", "ve": "Pedidos por preparar y despachar, devoluciones recibidas" },
+    { "usuario": "gerencia@lcdc.demo", "rol": "lcdc-gerencia", "ve": "Dashboard, reportes y configuración" },
+    { "usuario": "admin@ampirics.demo", "rol": "ampirics-admin", "ve": "Consola de la demo, integración y simuladores" }
+  ]
+}
