@@ -23,6 +23,20 @@ Nadie cambia la carpeta de otro. Lo que cruza de carpeta se propone en `paquetes
 
 Las reglas de carpetas del resto del repo (`frontend/`, `backend/`) no aplican dentro de `b2b/`.
 
+## Tecnologías
+
+| Parte | Tecnología | Dueño |
+|---|---|---|
+| App móvil | Flutter (iOS y Android con una sola base de código) | Cristian |
+| Portal web | Next.js 16, React, TypeScript y Tailwind | Roylin |
+| Backoffice y consola de la demo | Next.js 16, React, TypeScript y Tailwind | Yahinniel |
+| API y simuladores | Python 3.12 con FastAPI, SQLAlchemy y Alembic | Emmanuel |
+| Base de datos | PostgreSQL 16 | Emmanuel |
+| Cola de pedidos | Una tabla en PostgreSQL | Emmanuel |
+| Entorno local | Docker Compose | Emmanuel |
+
+Web, backoffice y API usan lo mismo que Ora (`frontend/admin` y `backend/ora-core`), para que el backoffice pueda pasar a ser un módulo de Ora.
+
 ## Levantar todo
 
 Hace falta Docker. Desde `b2b/`:

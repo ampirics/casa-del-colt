@@ -232,7 +232,22 @@ Roylin, Emmanuel y Yahinniel prueban además la app móvil.
 
 Assets: el logo, los 33 íconos y las 30 fotos escogidas van en `paquetes/marca/`. Las 694 fotos del catálogo las sirve la API. El archivo de diseño va en `diseno/`, con los frames nombrados por prefijo: MOV, WEB, BO y SIM.
 
-## 13. Entorno local de la demo
+## 13. Tecnologías
+
+| Parte | Tecnología | Dueño |
+|---|---|---|
+| App móvil | Flutter (iOS y Android con una sola base de código) | Cristian |
+| Portal web | Next.js 16, React, TypeScript y Tailwind | Roylin |
+| Backoffice y consola de la demo | Next.js 16, React, TypeScript y Tailwind | Yahinniel |
+| API y simuladores | Python 3.12 con FastAPI, SQLAlchemy y Alembic | Emmanuel |
+| Base de datos | PostgreSQL 16 | Emmanuel |
+| Cola de pedidos | Una tabla en PostgreSQL | Emmanuel |
+| Entorno local | Docker Compose | Emmanuel |
+
+- Web, backoffice y API usan lo mismo que Ora, para que nadie aprenda nada nuevo y el backoffice pueda pasar a ser un módulo de Ora.
+- La app móvil va en Flutter porque una sola base de código cubre iOS y Android, dibuja el diseño Pista idéntico en los dos y sirve de base para la app de vendedores sin internet de la fase 2.
+
+## 14. Entorno local de la demo
 
 Toda la demo corre en una sola máquina. Un comando, `docker compose up` desde la carpeta `b2b/`, levanta todos los servicios; la app móvil corre aparte en el simulador y apunta a la API local. No depende de internet ni de sistemas del Colt.
 
@@ -252,18 +267,17 @@ Toda la demo corre en una sola máquina. Un comando, `docker compose up` desde l
 - La meta es que el comando levante la demo completa, sin pasos manuales, con los datos de prueba ya cargados.
 - Todo vive en el repositorio de Ora, en la carpeta `b2b/`, rama `cristian/b2b-base`.
 
-## 14. Lo que sigue
+## 15. Lo que sigue
 
 1. Pencil genera todas las pantallas y flujos con el estilo Pista y las correcciones.
 2. Se sube la rama con carpetas, contrato, datos de prueba y assets; el archivo de diseño se agrega cuando Pencil termine.
 3. Los cuatro arrancan en paralelo.
 4. Propuesta económica en PDF y Word para Elizabeth y Orison.
 
-## 15. Pendiente de definir
+## 16. Pendiente de definir
 
 **Del equipo**
 - Íconos con o sin las tres líneas de velocidad.
-- Swift nativo o multiplataforma para la app móvil. Con Swift nativo, Android queda sin dueño.
 - Si el backoffice nace como módulo de Ora.
 
 **Con el Colt**
