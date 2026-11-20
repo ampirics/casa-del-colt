@@ -16,7 +16,7 @@ npm install
 npx expo start --ios
 ```
 
-`--android` la abre en el emulador de Android y `--web` en el navegador. En un teléfono real, las fotos necesitan `EXPO_PUBLIC_FOTOS_URL` con la IP de la computadora en vez de `localhost`.
+`--android` la abre en el emulador de Android y `--web` en el navegador. La app busca las fotos y la API en la misma computadora que corre el servidor de Expo, así que funciona igual en simulador, emulador y teléfono real en la misma red. Para apuntar a otro lado están `EXPO_PUBLIC_FOTOS_URL` y `EXPO_PUBLIC_API_URL`.
 
 ## Cuentas de prueba
 
@@ -103,7 +103,6 @@ El adaptador `api` no puede cubrir estas funciones porque el contrato todavía n
 
 ## Pendiente
 
-- No está probada en Android.
 - Sin IA real: el asistente responde cuatro preguntas predefinidas con los datos de la tienda.
 - Los PDF de facturas y estado de cuenta no se generan en la demo.
 - Sin modo sin conexión real: hay un interruptor en Perfil que simula la falla para ver los estados de error.

@@ -259,8 +259,8 @@ export function ControlAgregar({ pieza, compacto }: { pieza: PiezaResumen; compa
   if (enCarrito > 0) return <Cantidad valor={enCarrito} alCambiar={(n) => cambiar(pieza.codigo, n)} alQuitar={() => quitar(pieza.codigo)} compacto={compacto} />;
   return (
     <Pressable onPress={() => agregar(pieza)} accessibilityRole="button" accessibilityLabel={`Agregar ${pieza.nombre}`} style={({ pressed }) => [e.agregar, { backgroundColor: pressed ? color.rojoPresionado : color.rojo, minHeight: compacto ? 40 : tactil }]}>
-      <Texto v="boton" tono={color.blanco} style={{ fontSize: 13.5 }}>
-        {pieza.existencia === "sin" ? "+ Pedir" : "+ Agregar"}
+      <Texto v="boton" tono={color.blanco} numberOfLines={1} style={{ fontSize: 14, alignSelf: "stretch", textAlign: "center" }}>
+        {pieza.existencia === "sin" ? "+\u00A0Pedir" : "+\u00A0Agregar"}
       </Texto>
     </Pressable>
   );
@@ -561,7 +561,7 @@ const e = StyleSheet.create({
   pie: { borderTopWidth: 1, borderTopColor: color.gris2, backgroundColor: color.blanco, paddingHorizontal: esp.m, paddingTop: esp.m, gap: esp.s },
   credito: { borderWidth: 1, borderColor: color.gris2, borderRadius: radio, padding: esp.m, gap: esp.s, backgroundColor: color.blanco },
   barraCredito: { height: 8, flexDirection: "row", borderRadius: 4, overflow: "hidden", backgroundColor: color.gris1 },
-  agregar: { paddingHorizontal: 12, alignItems: "center", justifyContent: "center", borderRadius: radio },
+  agregar: { minWidth: 96, paddingHorizontal: 12, alignItems: "center", justifyContent: "center", borderRadius: radio },
   filaPieza: { flexDirection: "row", gap: 12, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: color.gris2 },
   tarjetaPieza: { borderWidth: 1, borderColor: color.gris2, borderRadius: radio, padding: 8, backgroundColor: color.blanco },
   fondoModal: { flex: 1, backgroundColor: "rgba(0,0,0,0.55)" },

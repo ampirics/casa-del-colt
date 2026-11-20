@@ -1,7 +1,8 @@
 import { ErrorApi } from "./local";
+import { URL_API } from "./red";
 import type { Api, Carrito, Credito, LineaCarrito, Pedido, PiezaDetalle, PiezaResumen } from "./tipos";
 
-const BASE = process.env.EXPO_PUBLIC_API_URL ?? "http://localhost:4100";
+const BASE = URL_API;
 let token: string | null = null;
 
 async function pedir<T>(ruta: string, opciones: { metodo?: string; cuerpo?: unknown } = {}): Promise<T> {
