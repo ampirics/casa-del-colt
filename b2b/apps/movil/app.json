@@ -1,0 +1,48 @@
+{
+  "expo": {
+    "name": "LCDC Autopartes",
+    "slug": "lcdc-autopartes",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.ampirics.lcdc",
+      "infoPlist": {
+        "NSPhotoLibraryUsageDescription": "Para adjuntar la foto del comprobante de una transferencia o de una pieza que quieres devolver."
+      }
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#000000",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false,
+      "package": "com.ampirics.lcdc"
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-font",
+      "expo-image",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Para adjuntar la foto del comprobante de una transferencia o de una pieza que quieres devolver.",
+          "cameraPermission": false,
+          "microphonePermission": false
+        }
+      ]
+    ],
+    "scheme": "lcdc",
+    "experiments": {
+      "typedRoutes": false
+    },
+    "backgroundColor": "#000000"
+  }
+}
