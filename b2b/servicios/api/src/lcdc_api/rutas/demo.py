@@ -7,9 +7,9 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 from sqlalchemy import select
 
-from lcdc_api import adaptadores, pedidos
+from lcdc_api import adaptadores, facturacion, pedidos
 from lcdc_api.auth import Db, con_rol
-from lcdc_api.modelos import Pieza, Usuario
+from lcdc_api.modelos import Factura, Pedido, PedidoLinea, Pieza, Usuario
 from lcdc_api.piezas import con_stock, total_stock
 from lcdc_api.semilla import sembrar
 
@@ -42,6 +42,36 @@ async def _pedido_nocturno(db: Db, tienda: str) -> str:
     return p.id
 
 
+async def _generar_factura(db: Db, tienda: str) -> Resultado:
+    """SAP factura el pedido más viejo de la tienda que ya entró y no se ha facturado."""
+    p = await db.scalar(select(Pedido).where(
+        Pedido.tienda_id == tienda, Pedido.orden_sap.is_not(None), Pedido.factura.is_(None),
+        Pedido.estado != "rechazado").order_by(Pedido.recibido).limit(1))
+    if p is None:
+        return Resultado(ok=False, mensaje="Esa tienda no tiene pedidos en SAP por facturar")
+    f = await facturacion.facturar_pedido(db, p)
+    await db.commit()
+    await facturacion.avisar(db, f)
+    return Resultado(ok=True, mensaje=f"Factura {f.numero} por RD$ {f.monto:,.2f} del pedido {p.id}")
+
+
+async def _nota_de_credito(db: Db, tienda: str) -> Resultado:
+    """Devuelve una unidad de la primera línea de la última factura de un pedido que tenga saldo."""
+    f = await db.scalar(select(Factura).where(
+        Factura.tienda_id == tienda, Factura.tipo == "factura", Factura.pedido.is_not(None), Factura.saldo > 0,
+    ).order_by(Factura.fecha.desc(), Factura.numero.desc()).limit(1))
+    if f is None:
+        return Resultado(ok=False, mensaje="Primero genera una factura de un pedido de esa tienda")
+    linea = await db.scalar(select(PedidoLinea).where(PedidoLinea.pedido == f.pedido)
+                            .order_by(PedidoLinea.codigo).limit(1))
+    _, monto = pedidos.impuestos(linea.precio)
+    nc = await facturacion.nota_de_credito(db, f, min(monto, f.saldo))
+    await db.commit()
+    await facturacion.avisar(db, nc)
+    return Resultado(ok=True, mensaje=f"Nota de crédito {nc.numero} por RD$ {nc.monto:,.2f} "
+                                      f"(1 x {linea.codigo}) aplicada a {f.numero}")
+
+
 @router.post("/acciones", response_model=Resultado)
 async def accion(datos: Accion, _: Admin, db: Db):
     match datos.accion:
@@ -61,6 +91,10 @@ async def accion(datos: Accion, _: Admin, db: Db):
             if not id_:
                 return Resultado(ok=False, mensaje="Esa tienda no tiene dueño en las cuentas de demo")
             return Resultado(ok=True, mensaje=f"Pedido {id_} recibido anoche por WhatsApp")
+        case "generar_factura":
+            return await _generar_factura(db, datos.tienda or "rap")
+        case "emitir_nota_credito":
+            return await _nota_de_credito(db, datos.tienda or "rap")
         case "reiniciar_datos":
             await sembrar(db, reiniciar=True)
             return Resultado(ok=True, mensaje="Datos de la demo reiniciados")

@@ -15,7 +15,7 @@ os.environ["DATABASE_URL"] = f"postgresql+asyncpg://lcdc:lcdc_demo@localhost:417
 os.environ.pop("MOCK_URL", None)
 os.environ["COLA_ACTIVA"] = "false"  # las pruebas corren la cola a mano
 
-from lcdc_api import adaptadores, sap_simulado  # noqa: E402
+from lcdc_api import adaptadores, azul_simulado, sap_simulado  # noqa: E402
 from lcdc_api.db import sesiones  # noqa: E402
 from lcdc_api.main import app  # noqa: E402
 from lcdc_api.modelos import Base  # noqa: E402
@@ -43,9 +43,33 @@ async def base():
 
 @pytest.fixture(autouse=True)
 def sap(monkeypatch):
-    """El adaptador habla con el SAP simulado en proceso, sin red."""
-    monkeypatch.setattr(adaptadores, "cliente_sap", lambda: httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=sap_simulado.app), base_url="http://sap"))
+    """Los adaptadores hablan con los simuladores en proceso, sin red, y Azul avisa a la API igual."""
+    def en_proceso(destino, base):
+        return lambda: httpx.AsyncClient(transport=httpx.ASGITransport(app=destino), base_url=base)
+
+    monkeypatch.setattr(adaptadores, "cliente_sap", en_proceso(sap_simulado.app, "http://sap"))
+    monkeypatch.setattr(adaptadores, "cliente_azul", en_proceso(azul_simulado.app, "http://azul"))
+    monkeypatch.setattr(azul_simulado, "cliente_aviso", en_proceso(app, SERVIDOR))
+
+
+@pytest.fixture(autouse=True)
+def correos(monkeypatch):
+    """Guarda los correos en vez de mandarlos a la bandeja simulada."""
+    enviados = []
+
+    async def guardar(para, asunto, texto, adjuntos=()):
+        enviados.append({"para": para, "asunto": asunto, "texto": texto, "adjuntos": list(adjuntos)})
+        return True
+
+    monkeypatch.setattr(adaptadores, "enviar_correo", guardar)
+    return enviados
+
+
+@pytest.fixture
+async def azul():
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=azul_simulado.app),
+                                 base_url="http://localhost:4150") as c:
+        yield c
 
 
 @pytest.fixture(autouse=True)

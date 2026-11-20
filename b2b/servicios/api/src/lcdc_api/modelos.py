@@ -79,6 +79,28 @@ class Factura(Base):
     vence: Mapped[date]
     monto: Mapped[Decimal] = mapped_column(Dinero)
     saldo: Mapped[Decimal] = mapped_column(Dinero)
+    # Pedido que se facturó. Vacío en las facturas sembradas.
+    pedido: Mapped[int | None] = mapped_column(ForeignKey("pedidos.numero"))
+
+
+class Pago(Base):
+    __tablename__ = "pagos"
+
+    numero: Mapped[int] = mapped_column(Identity(start=91), primary_key=True)
+    tienda_id: Mapped[str] = mapped_column(ForeignKey("tiendas.id"), index=True)
+    usuario: Mapped[str] = mapped_column(ForeignKey("usuarios.usuario"))
+    metodo: Mapped[str] = mapped_column(String(20))
+    monto: Mapped[Decimal] = mapped_column(Dinero)
+    estado: Mapped[str] = mapped_column(String(20))
+    facturas: Mapped[list[str]] = mapped_column(JSON)
+    comprobante_url: Mapped[str | None]
+    creado: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    autorizacion: Mapped[str | None] = mapped_column(String(20))
+    detalle: Mapped[str | None]
+
+    @property
+    def id(self) -> str:
+        return f"PG-{self.numero:05d}"
 
 
 class Pedido(Base):
@@ -165,6 +187,23 @@ class SapEstado(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     en_linea: Mapped[bool]
+
+
+class AzulSesion(Base):
+    """Azul simulado: una página de pago por pago. Nunca guarda el número de tarjeta, solo los 4 últimos."""
+
+    __tablename__ = "azul_sesiones"
+
+    pago: Mapped[str] = mapped_column(String(20), primary_key=True)
+    monto: Mapped[Decimal] = mapped_column(Dinero)
+    descripcion: Mapped[str]
+    estado: Mapped[str] = mapped_column(String(20))  # pendiente, aprobada, rechazada
+    ultimos4: Mapped[str | None] = mapped_column(String(4))
+    autorizacion: Mapped[str | None] = mapped_column(String(20))
+    rrn: Mapped[str | None] = mapped_column(String(20))
+    mensaje: Mapped[str | None]
+    avisado: Mapped[bool] = mapped_column(default=False)
+    creado: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
 class Regla(Base):

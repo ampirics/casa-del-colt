@@ -9,7 +9,7 @@ from fastapi.responses import JSONResponse
 
 from lcdc_api.config import get_settings
 from lcdc_api.pedidos import ErrorPedido, trabajar
-from lcdc_api.rutas import bo, carrito, catalogo, cuenta, demo, pedidos, sesion
+from lcdc_api.rutas import bo, carrito, catalogo, cuenta, demo, pagos, pedidos, sesion
 
 
 @asynccontextmanager
@@ -26,7 +26,7 @@ app = FastAPI(title="LCDC Autopartes B2B", version="0.1.0", lifespan=vida)
 # Demo local: web, backoffice, consola y la app de Expo llaman desde otros puertos.
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 
-for r in (sesion, catalogo, carrito, pedidos, cuenta, bo, demo):
+for r in (sesion, catalogo, carrito, pedidos, cuenta, pagos, bo, demo):
     app.include_router(r.router)
 
 

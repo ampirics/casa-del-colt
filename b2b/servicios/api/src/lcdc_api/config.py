@@ -18,6 +18,17 @@ class Settings(BaseSettings):
     FOTOS_URL: str = "http://localhost:4180"
     ADAPTADOR_SAP: str = "simulado"
     SAP_URL: str = "http://localhost:4140"
+    # Dirección pública de la API, para los enlaces de los PDF.
+    API_URL: str = "http://localhost:4100"
+    # Azul simulado: la API le habla por AZUL_URL; el navegador abre AZUL_URL_PUBLICA.
+    AZUL_URL: str = "http://localhost:4150"
+    AZUL_URL_PUBLICA: str = "http://localhost:4150"
+    # El simulador avisa a la API del resultado en AVISO_URL, firmado con AZUL_SECRETO.
+    AVISO_URL: str = "http://localhost:4100/v1/azul/aviso"
+    AZUL_SECRETO: str = "azul-demo-no-es-secreto"
+    SMTP_HOST: str = "localhost"
+    SMTP_PORT: int = 4161
+    CORREO_REMITENTE: str = "La Casa del Colt <facturacion@lcdc.demo>"
     # La API reintenta la cola de SAP en segundo plano. Las pruebas la apagan y la corren a mano.
     COLA_ACTIVA: bool = True
     # Servidor falso del contrato: responde las rutas que la API real aún no tiene.

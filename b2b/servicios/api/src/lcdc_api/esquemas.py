@@ -128,6 +128,15 @@ class Factura(BaseModel):
     pdf: str | None
 
 
+class Pago(BaseModel):
+    id: str
+    metodo: Literal["tarjeta", "transferencia"]
+    monto: float
+    estado: Literal["iniciado", "aprobado", "rechazado", "por_validar"]
+    pagina_de_pago: str | None
+    facturas: list[str]
+
+
 class Regla(BaseModel):
     clave: str
     nombre: str

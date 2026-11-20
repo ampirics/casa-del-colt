@@ -25,15 +25,18 @@ async def disponible(db: AsyncSession, t: Tienda) -> Decimal:
     return t.limite - await usado(db, t)
 
 
-async def bloqueada(db: AsyncSession, t: Tienda) -> bool:
-    """Bloqueo por atraso: SAP ya la marcó o tiene facturas con saldo de más de N días. Lo apaga la regla."""
+async def tiene_atrasadas(db: AsyncSession, t: Tienda) -> bool:
+    """Facturas con saldo de más de N días (los de la regla bloqueo_por_atraso)."""
     regla = await db.get(Regla, "bloqueo_por_atraso")
-    if regla.valor != "on":
-        return False
-    if t.bloqueada:
-        return True
     limite = date.today() - timedelta(days=regla.dias or 60)
     vieja = await db.scalar(select(Factura.numero).where(
         Factura.tienda_id == t.id, Factura.tipo == "factura", Factura.saldo > 0, Factura.fecha < limite,
     ).limit(1))
     return vieja is not None
+
+
+async def bloqueada(db: AsyncSession, t: Tienda) -> bool:
+    """Bloqueo por atraso: SAP ya la marcó o tiene facturas atrasadas. Lo apaga la regla."""
+    if (await db.get(Regla, "bloqueo_por_atraso")).valor != "on":
+        return False
+    return t.bloqueada or await tiene_atrasadas(db, t)

@@ -26,8 +26,9 @@ Las rutas que la API todavía no tiene las pasa al servidor falso del contrato (
 | `GET /v1/bo/reglas`, `PUT /v1/bo/reglas/{clave}` | Real |
 | `GET` y `POST /v1/pedidos`, `GET /v1/pedidos/{id}` | Real |
 | `GET /v1/bo/pedidos`, `POST /v1/bo/pedidos/{id}/estado` | Real |
-| `POST /v1/demo/acciones` | Real: `tumbar_sap`, `restaurar_sap`, `pedido_nocturno`, `reiniciar_datos`. Las demás responden `ok: false` |
-| Pagos, devoluciones, asistente, dashboard, demanda no atendida | Servidor falso |
+| `POST /v1/pagos`, `GET /v1/pagos/{id}` | Real |
+| `POST /v1/demo/acciones` | Real, menos `adelantar_reloj`, que responde `ok: false` |
+| Devoluciones, asistente, dashboard, demanda no atendida | Servidor falso |
 
 ### Sesión
 
@@ -63,6 +64,33 @@ Recibe órdenes de venta con los nombres de campo de la Service Layer de SAP B1.
 | `GET` y `PUT /estado` | `{"en_linea": true}` o `false` |
 
 Las 8 pantallas SIM-SAP todavía no están hechas.
+
+### Facturas, notas de crédito y correo
+
+- `generar_factura` (consola de la demo, `tienda` por defecto `rap`): SAP factura el pedido más viejo de la tienda que ya entró a SAP. El crédito usado no cambia: el monto pasa del pedido a la factura.
+- `emitir_nota_credito`: devuelve una unidad de la primera línea de la última factura de un pedido y la aplica a su saldo.
+- La tienda sin crédito (KyP) se factura de contado en cuanto el pedido entra a SAP, y el almacén no puede despacharlo hasta que la factura esté pagada.
+- Cada factura y nota se le manda por correo al dueño de la tienda, con el PDF adjunto. Se ven en la bandeja simulada: http://localhost:4160. Si el correo no sale, la factura igual queda.
+- El campo `pdf` de cada factura es un enlace firmado (`/v1/facturas/{numero}.pdf?firma=…`): se abre sin sesión y no se puede adivinar. El PDF dice que es de la demo y no tiene valor fiscal.
+
+### Pagos y Azul simulado (`lcdc_api.azul_simulado`, puerto 4150)
+
+Solo el dueño de la tienda paga. Un pago abona una o varias facturas de su tienda; el monto puede ser parcial y no puede pasar del saldo.
+
+- **Tarjeta:** `POST /v1/pagos` devuelve `pagina_de_pago`, que la app abre. La tarjeta se escribe ahí, nunca pasa por la API. La pasarela le avisa el resultado a la API por `POST /v1/azul/aviso`, firmado con `AZUL_SECRETO`. Un pago rechazado puede aprobarse con otra tarjeta; uno aprobado ya no cambia. Requiere la regla `pasarela_azul` encendida.
+- **Transferencia:** pide `comprobante_url` y queda `por_validar`. Todavía no hay ruta en el contrato para que el Colt la valide ni para subir la foto.
+- Al aprobarse, el pago baja el saldo de las facturas, la más vieja primero. Si a la tienda ya no le quedan facturas atrasadas, se desbloquea.
+
+Tarjetas de prueba (cualquier vencimiento futuro y CVV):
+
+| Termina en | Resultado |
+|---|---|
+| 2231 | Aprobada |
+| 0051 | Rechazada, código 51 (fondos insuficientes) |
+| 0010 | Pide la verificación del banco; cualquier código de 6 dígitos la aprueba |
+| Otra | Rechazada, código 05 |
+
+Cuentas para probar los tres casos de crédito: `dueno@rap.demo` (crédito con poco disponible), `dueno@santiago.demo` (bloqueada por atraso) y `dueno@kyp.demo` (sin crédito).
 
 ### Datos
 

@@ -8,12 +8,13 @@ from decimal import Decimal
 from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from lcdc_api import adaptadores, esquemas, modelos
+from lcdc_api import adaptadores, esquemas, facturacion, modelos
 from lcdc_api.credito import bloqueada, disponible
 from lcdc_api.db import sesiones
 from lcdc_api.modelos import (
     ColaSap,
     Existencia,
+    Factura,
     IntegracionEvento,
     Pedido,
     PedidoEvento,
@@ -135,6 +136,10 @@ async def cambiar_estado(db: AsyncSession, p: Pedido, nuevo: str, rol: str, moti
         raise ErrorPedido(403, "Tu rol no puede hacer este cambio")
     if nuevo == "en_preparacion" and p.orden_sap is None:
         raise ErrorPedido(409, "El pedido todavía no entró a SAP")
+    if nuevo == "despachado" and not (await db.get(Tienda, p.tienda_id)).plazo_dias:
+        factura = await db.get(Factura, p.factura) if p.factura else None
+        if factura is None or factura.saldo > 0:
+            raise ErrorPedido(409, "Falta el pago: esta tienda paga antes del despacho")
     momento = ahora()
     if nuevo == "rechazado":
         p.motivo = motivo
@@ -212,7 +217,13 @@ async def _enviar(db: AsyncSession, fila: ColaSap) -> bool:
     await db.delete(fila)
     db.add(IntegracionEvento(pedido=p.numero, fecha=momento, resultado="ok",
                              detalle=f"Orden de venta {numero}"))
+    # Tienda sin crédito: SAP factura de contado al recibir la orden, y paga antes del despacho.
+    factura = None
+    if not (await db.get(Tienda, p.tienda_id)).plazo_dias and p.factura is None:
+        factura = await facturacion.facturar_pedido(db, p)
     await db.commit()
+    if factura:
+        await facturacion.avisar(db, factura)
     return True
 
 

@@ -165,4 +165,4 @@ async def test_reglas(cliente):
 
 
 async def test_ruta_sin_construir_sin_servidor_falso(cliente):
-    assert (await cliente.pedir("GET", "/v1/pagos/PG-1")).status_code == 404
+    assert (await cliente.pedir("GET", "/v1/devoluciones")).status_code == 404
