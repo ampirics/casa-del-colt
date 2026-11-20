@@ -2,12 +2,44 @@ name: lcdc-b2b
 
 services:
   api:
+    build: ./servicios/api
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-lcdc}:${POSTGRES_PASSWORD:-lcdc_demo}@db:5432/${POSTGRES_DB:-lcdc_b2b}
+      CATALOGO_PATH: /catalogo/productos.json
+      DATOS_DIR: /datos
+      FOTOS_URL: http://localhost:4180
+      MOCK_URL: http://api-falsa:4100
+      ADAPTADOR_SAP: ${ADAPTADOR_SAP:-simulado}
+      SAP_URL: http://sap:4140
+    volumes:
+      - ../frontend/assets/colt/productos.json:/catalogo/productos.json:ro
+      - ./datos:/datos:ro
+    ports:
+      - "4100:4100"
+    depends_on:
+      db:
+        condition: service_healthy
+      api-falsa:
+        condition: service_started
+
+  # SAP B1 simulado: recibe las órdenes de venta. La consola de la demo lo apaga y lo prende.
+  sap:
+    build: ./servicios/api
+    command: uvicorn lcdc_api.sap_simulado:app --host 0.0.0.0 --port 4140
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-lcdc}:${POSTGRES_PASSWORD:-lcdc_demo}@db:5432/${POSTGRES_DB:-lcdc_b2b}
+    ports:
+      - "4140:4140"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # Servidor falso del contrato. La API le pasa las rutas que todavía no tiene.
+  api-falsa:
     image: stoplight/prism:4
     command: mock -h 0.0.0.0 -p 4100 /contrato/openapi.yaml
     volumes:
       - ./paquetes/contrato:/contrato:ro
-    ports:
-      - "4100:4100"
 
   db:
     image: postgres:16-alpine
@@ -19,6 +51,10 @@ services:
       - "4170:5432"
     volumes:
       - db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-lcdc} -d ${POSTGRES_DB:-lcdc_b2b}"]
+      interval: 2s
+      retries: 30
 
   correo:
     image: axllent/mailpit:latest

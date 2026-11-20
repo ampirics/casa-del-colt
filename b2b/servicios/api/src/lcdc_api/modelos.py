@@ -1,0 +1,178 @@
+"""Tablas de la base. Imitan lo que SAP B1 guarda; SAP sigue siendo la única fuente."""
+
+from datetime import date, datetime, timedelta, timezone
+from decimal import Decimal
+
+from sqlalchemy import JSON, DateTime, ForeignKey, Identity, Numeric, String
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+Dinero = Numeric(12, 2)
+TZ = timezone(timedelta(hours=-4))  # República Dominicana, sin horario de verano
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+class Tienda(Base):
+    __tablename__ = "tiendas"
+
+    id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    nombre: Mapped[str]
+    ciudad: Mapped[str]
+    limite: Mapped[Decimal] = mapped_column(Dinero)
+    usado: Mapped[Decimal] = mapped_column(Dinero)
+    plazo_dias: Mapped[int]
+    bloqueada: Mapped[bool]
+
+
+class Usuario(Base):
+    __tablename__ = "usuarios"
+
+    usuario: Mapped[str] = mapped_column(String(120), primary_key=True)
+    clave_hash: Mapped[str]
+    rol: Mapped[str] = mapped_column(String(40))
+    tienda_id: Mapped[str | None] = mapped_column(ForeignKey("tiendas.id"))
+
+
+class Pieza(Base):
+    __tablename__ = "piezas"
+
+    codigo: Mapped[str] = mapped_column(String(40), primary_key=True)
+    nombre: Mapped[str]
+    marca: Mapped[str]
+    referencia: Mapped[str]
+    precio: Mapped[Decimal] = mapped_column(Dinero)
+    categoria: Mapped[str] = mapped_column(String(40), index=True)
+    # Vehículo al que aplica; vacío en productos genéricos.
+    veh_marca: Mapped[str | None] = mapped_column(index=True)
+    veh_modelo: Mapped[str | None]
+    anio_desde: Mapped[int | None]
+    anio_hasta: Mapped[int | None]
+    motor: Mapped[str | None]
+    fotos: Mapped[list[str]] = mapped_column(JSON, default=list)
+
+
+class Existencia(Base):
+    __tablename__ = "existencias"
+
+    codigo: Mapped[str] = mapped_column(ForeignKey("piezas.codigo"), primary_key=True)
+    almacen: Mapped[str] = mapped_column(String(40), primary_key=True)
+    cantidad: Mapped[int]
+
+
+class LineaCarrito(Base):
+    __tablename__ = "carrito_lineas"
+
+    usuario: Mapped[str] = mapped_column(ForeignKey("usuarios.usuario"), primary_key=True)
+    codigo: Mapped[str] = mapped_column(ForeignKey("piezas.codigo"), primary_key=True)
+    cantidad: Mapped[int]
+
+
+class Factura(Base):
+    __tablename__ = "facturas"
+
+    numero: Mapped[str] = mapped_column(String(20), primary_key=True)
+    tienda_id: Mapped[str] = mapped_column(ForeignKey("tiendas.id"), index=True)
+    tipo: Mapped[str] = mapped_column(String(20))
+    fecha: Mapped[date]
+    vence: Mapped[date]
+    monto: Mapped[Decimal] = mapped_column(Dinero)
+    saldo: Mapped[Decimal] = mapped_column(Dinero)
+
+
+class Pedido(Base):
+    __tablename__ = "pedidos"
+
+    numero: Mapped[int] = mapped_column(Identity(start=10870), primary_key=True)
+    tienda_id: Mapped[str] = mapped_column(ForeignKey("tiendas.id"), index=True)
+    usuario: Mapped[str] = mapped_column(ForeignKey("usuarios.usuario"))
+    canal: Mapped[str] = mapped_column(String(20))
+    estado: Mapped[str] = mapped_column(String(30), index=True)
+    recibido: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    fuera_de_horario: Mapped[bool]
+    almacen: Mapped[str] = mapped_column(String(40))
+    nota: Mapped[str | None]
+    motivo: Mapped[str | None]
+    subtotal: Mapped[Decimal] = mapped_column(Dinero)
+    itbis: Mapped[Decimal] = mapped_column(Dinero)
+    total: Mapped[Decimal] = mapped_column(Dinero)
+    orden_sap: Mapped[str | None] = mapped_column(String(20))
+    factura: Mapped[str | None] = mapped_column(String(20))
+
+    @property
+    def id(self) -> str:
+        return f"P-{self.recibido.astimezone(TZ):%y}-{self.numero}"
+
+
+class PedidoLinea(Base):
+    __tablename__ = "pedido_lineas"
+
+    pedido: Mapped[int] = mapped_column(ForeignKey("pedidos.numero"), primary_key=True)
+    codigo: Mapped[str] = mapped_column(ForeignKey("piezas.codigo"), primary_key=True)
+    cantidad: Mapped[int]
+    precio: Mapped[Decimal] = mapped_column(Dinero)
+    por_confirmar: Mapped[bool]
+
+
+class PedidoEvento(Base):
+    __tablename__ = "pedido_eventos"
+
+    id: Mapped[int] = mapped_column(Identity(), primary_key=True)
+    pedido: Mapped[int] = mapped_column(ForeignKey("pedidos.numero"), index=True)
+    estado: Mapped[str] = mapped_column(String(30))
+    fecha: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class ColaSap(Base):
+    """Pedidos por enviar a SAP. Si SAP no responde, el pedido espera aquí y se reintenta."""
+
+    __tablename__ = "cola_sap"
+
+    pedido: Mapped[int] = mapped_column(ForeignKey("pedidos.numero"), primary_key=True)
+    intentos: Mapped[int] = mapped_column(default=0)
+    siguiente: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    ultimo_error: Mapped[str | None]
+
+
+class IntegracionEvento(Base):
+    """Bitácora de integración: cada intento de envío a SAP con su resultado."""
+
+    __tablename__ = "integracion_eventos"
+
+    id: Mapped[int] = mapped_column(Identity(), primary_key=True)
+    pedido: Mapped[int] = mapped_column(ForeignKey("pedidos.numero"), index=True)
+    fecha: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    resultado: Mapped[str] = mapped_column(String(10))
+    detalle: Mapped[str]
+
+
+# Tablas del SAP simulado. Solo las toca lcdc_api.sap_simulado, como si fuera otro sistema.
+class SapOrden(Base):
+    __tablename__ = "sap_ordenes"
+
+    doc_num: Mapped[int] = mapped_column(Identity(start=500200), primary_key=True)
+    num_at_card: Mapped[str] = mapped_column(String(30), unique=True)
+    card_code: Mapped[str] = mapped_column(String(40))
+    fecha: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    comentarios: Mapped[str | None]
+    lineas: Mapped[list[dict]] = mapped_column(JSON)
+    total: Mapped[Decimal] = mapped_column(Dinero)
+
+
+class SapEstado(Base):
+    __tablename__ = "sap_estado"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    en_linea: Mapped[bool]
+
+
+class Regla(Base):
+    __tablename__ = "reglas"
+
+    clave: Mapped[str] = mapped_column(String(60), primary_key=True)
+    nombre: Mapped[str]
+    descripcion: Mapped[str]
+    opciones: Mapped[list[str]] = mapped_column(JSON)
+    valor: Mapped[str]
+    dias: Mapped[int | None]
