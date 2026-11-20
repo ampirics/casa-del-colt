@@ -21,9 +21,29 @@ class Tienda(Base):
     nombre: Mapped[str]
     ciudad: Mapped[str]
     limite: Mapped[Decimal] = mapped_column(Dinero)
-    usado: Mapped[Decimal] = mapped_column(Dinero)
+    usado: Mapped[Decimal] = mapped_column(Dinero)  # saldo con el que arranca la demo, no el actual
     plazo_dias: Mapped[int]
     bloqueada: Mapped[bool]
+    # Datos del socio de negocio en SAP.
+    rnc: Mapped[str] = mapped_column(String(11), unique=True)
+    codigo_sap: Mapped[str] = mapped_column(String(20))
+    telefono: Mapped[str] = mapped_column(String(10))
+    direccion: Mapped[str]
+    tipo: Mapped[str] = mapped_column(String(30))
+    lista_precios: Mapped[str] = mapped_column(String(30))
+    vendedor: Mapped[str] = mapped_column(ForeignKey("vendedores.codigo"))
+    # En la lista blanca del piloto: solo esas tiendas entran a la plataforma.
+    piloto: Mapped[bool]
+
+
+class Vendedor(Base):
+    __tablename__ = "vendedores"
+
+    codigo: Mapped[str] = mapped_column(String(10), primary_key=True)
+    nombre: Mapped[str]
+    ruta: Mapped[str]
+    telefono: Mapped[str] = mapped_column(String(10))
+    comision_pct: Mapped[Decimal] = mapped_column(Numeric(4, 2))
 
 
 class Usuario(Base):
@@ -187,6 +207,49 @@ class SapEstado(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     en_linea: Mapped[bool]
+
+
+class Devolucion(Base):
+    __tablename__ = "devoluciones"
+
+    numero: Mapped[int] = mapped_column(Identity(start=34), primary_key=True)
+    tienda_id: Mapped[str] = mapped_column(ForeignKey("tiendas.id"), index=True)
+    usuario: Mapped[str] = mapped_column(ForeignKey("usuarios.usuario"))
+    factura: Mapped[str] = mapped_column(ForeignKey("facturas.numero"))
+    codigo: Mapped[str] = mapped_column(ForeignKey("piezas.codigo"))
+    cantidad: Mapped[int]
+    motivo: Mapped[str]
+    foto_url: Mapped[str | None]
+    estado: Mapped[str] = mapped_column(String(20))  # recibida, en_revision, nota_emitida, rechazada
+    nota_credito: Mapped[str | None] = mapped_column(String(20))
+    creada: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+    @property
+    def id(self) -> str:
+        return f"D-{self.numero:05d}"
+
+
+class Demanda(Base):
+    """Lo que una tienda pidió y no había o no se vende: búsquedas sin resultado y piezas sin existencia."""
+
+    __tablename__ = "demanda"
+
+    id: Mapped[int] = mapped_column(Identity(), primary_key=True)
+    fecha: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    tienda_id: Mapped[str] = mapped_column(ForeignKey("tiendas.id"))
+    descripcion: Mapped[str]
+    codigo: Mapped[str | None] = mapped_column(ForeignKey("piezas.codigo"))
+    en_catalogo: Mapped[bool]
+
+
+class DemoEstado(Base):
+    """Estado de la consola de la demo: cuánto se adelantó el reloj y si la cola de SAP está en pausa."""
+
+    __tablename__ = "demo_estado"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    minutos: Mapped[int] = mapped_column(default=0)
+    cola_pausada: Mapped[bool] = mapped_column(default=False)
 
 
 class AzulSesion(Base):

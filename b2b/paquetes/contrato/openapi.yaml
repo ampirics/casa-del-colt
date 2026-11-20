@@ -5,6 +5,9 @@ info:
   description: Contrato de la API de la demo. Versión inicial; se cambia por PR con aviso a los cuatro.
 servers:
   - url: http://localhost:4100
+# Todo pide sesión salvo POST /v1/sesion y lo que diga security: [] en la ruta.
+security:
+  - token: []
 tags:
   - name: sesion
   - name: catalogo
@@ -20,6 +23,7 @@ paths:
   /v1/sesion:
     post:
       tags: [sesion]
+      security: []
       summary: Iniciar sesión
       requestBody:
         required: true
@@ -41,6 +45,7 @@ paths:
   /v1/catalogo/categorias:
     get:
       tags: [catalogo]
+      security: []
       summary: Categorías
       responses:
         "200":
@@ -53,6 +58,7 @@ paths:
   /v1/catalogo/vehiculos:
     get:
       tags: [catalogo]
+      security: []
       summary: Marcas, modelos, años y motores para el selector de vehículo
       parameters:
         - { name: marca, in: query, schema: { type: string } }
@@ -75,6 +81,8 @@ paths:
     get:
       tags: [catalogo]
       summary: Buscar piezas
+      description: Pide sesión mientras la regla precios_visibles esté en solo_registrados. La búsqueda sin resultados de una tienda queda en la demanda no atendida.
+      security: [{ token: [] }, {}]
       parameters:
         - { name: q, in: query, description: "Código, referencia de fábrica o descripción", schema: { type: string } }
         - { name: vehiculo, in: query, description: "marca|modelo|año|motor", schema: { type: string, example: "Hyundai|Tucson|2016|2.0" } }
@@ -99,6 +107,7 @@ paths:
     get:
       tags: [catalogo]
       summary: Detalle de una pieza
+      security: [{ token: [] }, {}]
       parameters:
         - { name: codigo, in: path, required: true, schema: { type: string, example: LC101689 } }
       responses:
@@ -322,6 +331,7 @@ paths:
     get:
       tags: [asistente]
       summary: Preguntas predefinidas según el rol
+      description: Las tiendas ven que-me-falta, donde-va-mi-pedido, cuanto-debo y banda-de-freno-lancer-2005; el Colt ve que-pidieron-anoche, clientes-que-dejaron y piezas-por-agotarse.
       responses:
         "200":
           description: Lista
@@ -351,12 +361,25 @@ paths:
                   texto: { type: string, example: Sueles pedir estas 4 piezas cada mes y no las has pedido en noviembre. }
                   piezas:
                     type: array
-                    items: { $ref: "#/components/schemas/PiezaResumen" }
-                  accion: { type: string, nullable: true, example: agregar_todo_al_carrito }
+                    items:
+                      allOf:
+                        - $ref: "#/components/schemas/PiezaResumen"
+                        - type: object
+                          properties:
+                            cantidad_sugerida: { type: integer, nullable: true, example: 4 }
+                            frecuencia: { type: string, nullable: true, example: "cada 30 días · 4 und." }
+                            ultimo_hace_dias: { type: integer, nullable: true, example: 34 }
+                  accion:
+                    type: string
+                    nullable: true
+                    description: "agregar_todo_al_carrito, pagar, ver_pedido:{id}, ver_catalogo:{vehiculo}, ver_demanda, ver_reportes"
+                    example: agregar_todo_al_carrito
   /v1/bo/dashboard:
     get:
       tags: [backoffice]
-      summary: Indicadores del día
+      summary: Indicadores del periodo
+      parameters:
+        - { name: periodo, in: query, schema: { type: string, enum: [hoy, ayer, 7dias, 30dias], default: hoy } }
       responses:
         "200":
           description: Dashboard
@@ -365,11 +388,15 @@ paths:
               schema:
                 type: object
                 properties:
-                  ventas_hoy: { type: number, example: 486320 }
+                  ventas_hoy: { type: number, description: Ventas del periodo, example: 486320 }
+                  pedidos: { type: integer, example: 42 }
                   fuera_de_horario: { type: integer, example: 14 }
+                  fuera_de_horario_monto: { type: number, example: 162400 }
                   en_espera_de_credito: { type: integer, example: 3 }
+                  en_espera_de_credito_monto: { type: number, example: 219520.9 }
                   devoluciones_abiertas: { type: integer, example: 5 }
-                  tiendas_activas: { type: integer, example: 4 }
+                  tiendas_activas: { type: integer, description: Con pedidos en los últimos 30 días, example: 4 }
+                  tiendas_piloto: { type: integer, example: 4 }
                   por_canal:
                     type: object
                     properties:
@@ -383,6 +410,7 @@ paths:
                       properties:
                         hora: { type: integer, example: 10 }
                         monto: { type: number, example: 64200 }
+                        fuera_de_horario: { type: boolean, example: false }
   /v1/bo/pedidos:
     get:
       tags: [backoffice]
@@ -425,6 +453,8 @@ paths:
     get:
       tags: [backoffice]
       summary: Piezas pedidas que no hay o no se venden
+      parameters:
+        - { name: periodo, in: query, schema: { type: string, enum: [hoy, ayer, 7dias, 30dias], default: 30dias } }
       responses:
         "200":
           description: Lista
@@ -439,6 +469,9 @@ paths:
                     veces: { type: integer, example: 7 }
                     tiendas: { type: integer, example: 3 }
                     en_catalogo: { type: boolean, example: false }
+                    nombres_tiendas: { type: array, items: { type: string }, example: [Repuestos Rap, Repuestos Norteños] }
+                    ultima: { type: string, format: date-time }
+                    motivo: { type: string, enum: [sin_existencia, no_esta_en_catalogo] }
   /v1/bo/reglas:
     get:
       tags: [backoffice]
@@ -485,9 +518,12 @@ paths:
               properties:
                 accion:
                   type: string
-                  enum: [tumbar_sap, restaurar_sap, pedido_nocturno, adelantar_reloj, generar_factura, emitir_nota_credito, reiniciar_datos]
+                  enum: [tumbar_sap, restaurar_sap, pedido_nocturno, adelantar_reloj, generar_factura, emitir_nota_credito, reiniciar_datos, reintentar_cola, pausar_cola, reanudar_cola]
                   example: tumbar_sap
                 tienda: { type: string, nullable: true, example: rap }
+                pedido: { type: string, nullable: true, description: "generar_factura de ese pedido", example: P-26-10871 }
+                devolucion: { type: string, nullable: true, description: "emitir_nota_credito de esa devolución", example: D-00034 }
+                minutos: { type: integer, default: 1440, description: "adelantar_reloj: cuánto adelantar" }
       responses:
         "200":
           description: Hecho
@@ -499,6 +535,11 @@ paths:
                   ok: { type: boolean, example: true }
                   mensaje: { type: string, example: SAP simulado fuera de línea }
 components:
+  securitySchemes:
+    token:
+      type: http
+      scheme: bearer
+      description: El token de POST /v1/sesion, en Authorization Bearer.
   schemas:
     Sesion:
       type: object

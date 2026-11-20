@@ -3,19 +3,18 @@ y facturas con semilla fija. Uso: python -m lcdc_api.semilla [--reiniciar]"""
 
 import asyncio
 import json
-import random
 import sys
-from datetime import date, timedelta
 from decimal import Decimal
 
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from lcdc_api import catalogo
+from lcdc_api import catalogo, reloj
 from lcdc_api.auth import hash_clave
 from lcdc_api.config import get_settings
 from lcdc_api.db import sesiones
-from lcdc_api.modelos import Base, Existencia, Factura, Pieza, Regla, SapEstado, Tienda, Usuario
+from lcdc_api.historia import sembrar_historia
+from lcdc_api.modelos import Base, Existencia, Pieza, Regla, SapEstado, Tienda, Usuario, Vendedor
 
 ON_OFF = ["on", "off"]
 # Sección 8 del documento 360. Por defecto, lo que dijo Luis.
@@ -53,70 +52,43 @@ REGLAS = [
 ]
 
 
-def _partes(total: Decimal, n: int, rng: random.Random) -> list[Decimal]:
-    """Divide un total en n montos que suman exacto."""
-    pesos = [rng.uniform(0.5, 1.5) for _ in range(n)]
-    montos = [(total * Decimal(p / sum(pesos))).quantize(Decimal("0.01")) for p in pesos[:-1]]
-    return [*montos, total - sum(montos)]
-
-
-def facturas(tiendas: list[Tienda], hoy: date) -> list[Factura]:
-    """Las pendientes suman lo usado de cada tienda; la bloqueada tiene una de más de 60 días."""
-    salida, numero = [], 45100
-    for t in tiendas:
-        rng = random.Random(t.id)
-
-        def nueva(tipo: str, dias_atras: int, monto: Decimal, saldo: Decimal, t=t) -> Factura:
-            nonlocal numero
-            numero += 1
-            fecha = hoy - timedelta(days=dias_atras)
-            prefijo = "F" if tipo == "factura" else "NC"
-            return Factura(numero=f"{prefijo}-{numero:07d}", tienda_id=t.id, tipo=tipo, fecha=fecha,
-                           vence=fecha + timedelta(days=t.plazo_dias), monto=monto, saldo=saldo)
-
-        pendientes = _partes(t.usado, 4, rng) if t.usado else []
-        for i, monto in enumerate(pendientes):
-            dias = 75 if t.bloqueada and i == 0 else rng.randint(2, 25)
-            salida.append(nueva("factura", dias, monto, monto))
-        for _ in range(2):
-            monto = Decimal(rng.randint(8000, 60000))
-            salida.append(nueva("factura", rng.randint(35, 90), monto, Decimal(0)))
-        salida.append(nueva("nota_credito", rng.randint(10, 40), Decimal(rng.randint(800, 4000)), Decimal(0)))
-    return salida
-
-
 async def sembrar(db: AsyncSession, reiniciar: bool = False) -> bool:
     """Devuelve False si ya había datos y no se pidió reiniciar."""
-    if await db.scalar(select(Tienda.id).limit(1)):
-        if not reiniciar:
-            return False
-        # Vacía todo, también el SAP simulado, y reinicia los números de pedido y de orden.
-        tablas = ", ".join(t.name for t in Base.metadata.sorted_tables)
-        await db.execute(text(f"TRUNCATE {tablas} RESTART IDENTITY CASCADE"))
-        db.expunge_all()  # lo cargado antes (p. ej. el usuario de la sesión) ya no existe
+    if not reiniciar and await db.scalar(select(Tienda.id).limit(1)):
+        return False
+    # Vacía todo, también el SAP simulado y Azul, y reinicia los números de pedido y de orden.
+    tablas = ", ".join(t.name for t in Base.metadata.sorted_tables)
+    await db.execute(text(f"TRUNCATE {tablas} RESTART IDENTITY CASCADE"))
+    db.expunge_all()  # lo cargado antes (p. ej. el usuario de la sesión) ya no existe
 
     s = get_settings()
+    reloj.reiniciar()
+    leer = lambda nombre: json.loads((s.DATOS_DIR / nombre).read_text(encoding="utf-8"))  # noqa: E731
+    db.add_all(Vendedor(**v) for v in leer("vendedores.json"))
+    await db.flush()  # sin relaciones declaradas, el ORM no ordena los inserts por la llave foránea
     tiendas = [Tienda(**{k: Decimal(str(v)) if k in ("limite", "usado") else v for k, v in t.items()})
-               for t in json.loads((s.DATOS_DIR / "tiendas.json").read_text(encoding="utf-8"))]
+               for t in leer("tiendas.json")]
     db.add_all(tiendas)
     await db.flush()
 
-    cuentas = json.loads((s.DATOS_DIR / "cuentas.json").read_text(encoding="utf-8"))
+    cuentas = leer("cuentas.json")
     clave = hash_clave(cuentas["clave_demo"])
     db.add_all(Usuario(usuario=c["usuario"], clave_hash=clave, rol=c["rol"], tienda_id=c.get("tienda"))
                for c in cuentas["cuentas"])
 
-    piezas = catalogo.leer(s.CATALOGO_PATH)
-    db.add_all(Pieza(**vars(p)) for p in piezas)
-    await db.flush()  # sin relaciones declaradas, el ORM no ordena los inserts por la llave foránea
-    db.add_all(Existencia(codigo=p.codigo, almacen=a, cantidad=n)
-               for p in piezas for a, n in catalogo.existencias(p.codigo).items())
+    leidas = catalogo.leer(s.CATALOGO_PATH)
+    piezas = [Pieza(**vars(p)) for p in leidas]
+    db.add_all(piezas)
     await db.flush()
-
-    db.add_all(facturas(tiendas, date.today()))
+    existencias = {p.codigo: catalogo.existencias(p.codigo) for p in leidas}
+    db.add_all(Existencia(codigo=c, almacen=a, cantidad=n) for c, por in existencias.items() for a, n in por.items())
     db.add_all(Regla(clave=c, nombre=n, descripcion=d, opciones=o, valor=v, dias=di)
                for c, n, d, o, v, di in REGLAS)
     db.add(SapEstado(id=1, en_linea=True))
+    await db.flush()
+
+    await sembrar_historia(db, tiendas, piezas, {c: sum(por.values()) for c, por in existencias.items()},
+                           reloj.ahora())
     await db.commit()
     return True
 

@@ -3,7 +3,7 @@
 from datetime import date, datetime
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
 
 Existencia = Literal["disponible", "pocas", "sin"]
 
@@ -135,6 +135,74 @@ class Pago(BaseModel):
     estado: Literal["iniciado", "aprobado", "rechazado", "por_validar"]
     pagina_de_pago: str | None
     facturas: list[str]
+
+
+class Devolucion(BaseModel):
+    id: str
+    factura: str
+    codigo: str
+    cantidad: int
+    motivo: str
+    estado: Literal["recibida", "en_revision", "nota_emitida", "rechazada"]
+    nota_credito: str | None
+
+
+class Pregunta(BaseModel):
+    id: str
+    texto: str
+
+
+class PiezaSugerida(PiezaResumen):
+    """Pieza de una respuesta del asistente; lo de la costumbre va solo en "¿qué me falta?"."""
+
+    cantidad_sugerida: int | None = None
+    frecuencia: str | None = None
+    ultimo_hace_dias: int | None = None
+
+
+class Respuesta(BaseModel):
+    texto: str
+    piezas: list[PiezaSugerida]
+    accion: str | None
+
+    @field_validator("piezas", mode="before")
+    @classmethod
+    def _sugeridas(cls, v):
+        return [x.model_dump() if isinstance(x, PiezaResumen) else x for x in v]
+
+
+class Dashboard(BaseModel):
+    class PorCanal(BaseModel):
+        app: int
+        web: int
+        whatsapp: int
+
+    class VentaHora(BaseModel):
+        hora: int
+        monto: float
+        fuera_de_horario: bool
+
+    ventas_hoy: float
+    pedidos: int
+    fuera_de_horario: int
+    fuera_de_horario_monto: float
+    en_espera_de_credito: int
+    en_espera_de_credito_monto: float
+    devoluciones_abiertas: int
+    tiendas_activas: int
+    tiendas_piloto: int
+    por_canal: PorCanal
+    ventas_por_hora: list[VentaHora]
+
+
+class DemandaFila(BaseModel):
+    descripcion: str
+    veces: int
+    tiendas: int
+    en_catalogo: bool
+    nombres_tiendas: list[str]
+    ultima: datetime
+    motivo: Literal["sin_existencia", "no_esta_en_catalogo"]
 
 
 class Regla(BaseModel):

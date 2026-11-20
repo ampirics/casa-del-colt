@@ -1,0 +1,10 @@
+[
+  { "codigo": "5", "nombre": "Luis Almonte", "ruta": "Santiago norte", "telefono": "8095550301", "comision_pct": 2.5 },
+  { "codigo": "6", "nombre": "Ana Taváres", "ruta": "Santiago sur", "telefono": "8095550302", "comision_pct": 2.5 },
+  { "codigo": "7", "nombre": "José Peralta", "ruta": "Cibao central", "telefono": "8095550303", "comision_pct": 2.5 },
+  { "codigo": "8", "nombre": "Miguel Reyes", "ruta": "Santo Domingo oeste", "telefono": "8095550304", "comision_pct": 2.5 },
+  { "codigo": "9", "nombre": "Rosa Jiménez", "ruta": "Santo Domingo este", "telefono": "8095550305", "comision_pct": 2.5 },
+  { "codigo": "10", "nombre": "Pedro Matos", "ruta": "Región Este", "telefono": "8095550306", "comision_pct": 2.5 },
+  { "codigo": "11", "nombre": "Yunior Castillo", "ruta": "Sur profundo", "telefono": "8095550307", "comision_pct": 2.5 },
+  { "codigo": "12", "nombre": "Daniel Ferreras", "ruta": "Norte costa", "telefono": "8095550308", "comision_pct": 2.5 }
+]

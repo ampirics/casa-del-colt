@@ -8,7 +8,7 @@ from decimal import Decimal
 from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from lcdc_api import adaptadores, esquemas, facturacion, modelos
+from lcdc_api import adaptadores, demanda, esquemas, facturacion, modelos, reloj
 from lcdc_api.credito import bloqueada, disponible
 from lcdc_api.db import sesiones
 from lcdc_api.modelos import (
@@ -41,7 +41,7 @@ class ErrorPedido(Exception):
 
 
 def ahora() -> datetime:
-    return datetime.now(TZ)
+    return reloj.ahora()
 
 
 def es_fuera_de_horario(momento: datetime) -> bool:
@@ -109,6 +109,8 @@ async def crear(db: AsyncSession, u: Usuario, canal: str, items: list[tuple[str,
         pieza, stock = piezas[codigo]
         db.add(PedidoLinea(pedido=p.numero, codigo=codigo, cantidad=cantidad, precio=pieza.precio,
                            por_confirmar=cantidad > stock))
+        if cantidad > stock:
+            demanda.registrar(db, t.id, pieza.nombre, codigo, en_catalogo=True)
         await _mover_existencia(db, codigo, cantidad)
     _evento(db, p, estado, recibido)
     if estado == "recibido":
@@ -229,6 +231,10 @@ async def _enviar(db: AsyncSession, fila: ColaSap) -> bool:
 
 async def procesar_cola(solo: int | None = None, limite: int = 20) -> int:
     """Envía lo que toca de la cola, un pedido por transacción. Devuelve cuántos entraron a SAP."""
+    async with sesiones()() as db:
+        if (await reloj.estado(db)).cola_pausada:
+            await db.commit()
+            return 0
     enviados = 0
     for _ in range(1 if solo else limite):
         async with sesiones()() as db:

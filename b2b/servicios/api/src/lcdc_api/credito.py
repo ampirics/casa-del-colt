@@ -1,11 +1,12 @@
 """Crédito de una tienda. Usado = facturas sin pagar + pedidos abiertos sin facturar (360, sección 5)."""
 
-from datetime import date, timedelta
+from datetime import timedelta
 from decimal import Decimal
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from lcdc_api import reloj
 from lcdc_api.modelos import Factura, Pedido, Regla, Tienda
 
 # Pedidos que ya comprometen crédito. El que espera aprobación todavía no.
@@ -28,7 +29,7 @@ async def disponible(db: AsyncSession, t: Tienda) -> Decimal:
 async def tiene_atrasadas(db: AsyncSession, t: Tienda) -> bool:
     """Facturas con saldo de más de N días (los de la regla bloqueo_por_atraso)."""
     regla = await db.get(Regla, "bloqueo_por_atraso")
-    limite = date.today() - timedelta(days=regla.dias or 60)
+    limite = reloj.hoy() - timedelta(days=regla.dias or 60)
     vieja = await db.scalar(select(Factura.numero).where(
         Factura.tienda_id == t.id, Factura.tipo == "factura", Factura.saldo > 0, Factura.fecha < limite,
     ).limit(1))

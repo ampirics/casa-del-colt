@@ -3,6 +3,7 @@
   "cuentas": [
     { "usuario": "dueno@rap.demo", "rol": "tienda-dueno", "tienda": "rap", "ve": "Todo: pedir, cuenta, facturas, pagar y usuarios de su tienda" },
     { "usuario": "compras@rap.demo", "rol": "tienda-comprador", "tienda": "rap", "ve": "Catálogo y pedidos; sin pagos ni usuarios" },
+    { "usuario": "dueno@nortenos.demo", "rol": "tienda-dueno", "tienda": "nortenos", "ve": "Tienda con crédito y disponible holgado" },
     { "usuario": "dueno@santiago.demo", "rol": "tienda-dueno", "tienda": "santiago", "ve": "Tienda bloqueada por atraso: paga para desbloquearse" },
     { "usuario": "dueno@kyp.demo", "rol": "tienda-dueno", "tienda": "kyp", "ve": "Tienda sin crédito: paga antes del despacho" },
     { "usuario": "ventas@lcdc.demo", "rol": "lcdc-ventas", "ve": "Pedidos, clientes y solicitudes de registro" },

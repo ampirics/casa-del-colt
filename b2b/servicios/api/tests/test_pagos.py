@@ -23,6 +23,7 @@ async def en_la_pagina(azul, pago, tarjeta, vence="08/40", cvv="123"):
 async def test_generar_factura_con_pdf_y_correo(cliente, correos):
     p = (await pedir(cliente, "dueno@rap.demo", [(BATERIA, 2)])).json()
     antes = (await cliente.pedir("GET", "/v1/cuenta/credito")).json()["usado"]
+    await demo(cliente, "generar_factura")  # primero el de anoche: factura el pedido más viejo
     r = await demo(cliente, "generar_factura")
     assert r["ok"] and p["id"] in r["mensaje"]
 
@@ -32,7 +33,7 @@ async def test_generar_factura_con_pdf_y_correo(cliente, correos):
     assert (await cliente.pedir("GET", "/v1/cuenta/credito")).json()["usado"] == antes  # del pedido a la factura
     assert (await cliente.pedir("GET", f"/v1/pedidos/{p['id']}")).json()["factura"] == f["numero"]
 
-    [correo] = correos
+    correo = correos[-1]
     assert correo["para"] == ["dueno@rap.demo"] and f["numero"] in correo["asunto"]
     nombre, datos = correo["adjuntos"][0]
     assert nombre == f"{f['numero']}.pdf" and datos.startswith(b"%PDF")
@@ -45,16 +46,25 @@ async def test_generar_factura_con_pdf_y_correo(cliente, correos):
     assert (await demo(cliente, "generar_factura"))["ok"] is False  # ya no queda nada por facturar
 
 
-async def test_nota_de_credito(cliente, correos):
-    await pedir(cliente, "dueno@rap.demo", [(BATERIA, 2)])
-    await demo(cliente, "generar_factura")
-    r = await demo(cliente, "emitir_nota_credito")
-    assert r["ok"] and "9,440.00" in r["mensaje"]
+async def test_nota_de_credito_por_devolucion(cliente, correos):
     await cliente.entrar("dueno@rap.demo")
-    nc, f = (await cliente.pedir("GET", "/v1/cuenta/facturas")).json()[:2]
-    assert (nc["tipo"], nc["monto"]) == ("nota_credito", 9440)
-    assert f["saldo"] == 18880 - 9440
+    [d] = [x for x in (await cliente.pedir("GET", "/v1/devoluciones")).json() if x["estado"] == "en_revision"]
+    r = await demo(cliente, "emitir_nota_credito", devolucion=d["id"])
+    assert r["ok"] and d["id"] in r["mensaje"]
+    await cliente.entrar("dueno@rap.demo")
+    d = next(x for x in (await cliente.pedir("GET", "/v1/devoluciones")).json() if x["id"] == d["id"])
+    assert d["estado"] == "nota_emitida" and d["nota_credito"].startswith("NC-")
     assert correos[-1]["asunto"].startswith("Nota de crédito")
+    assert (await demo(cliente, "emitir_nota_credito", devolucion=d["id"]))["ok"] is False  # ya resuelta
+
+
+async def test_nota_de_credito_sin_devolucion(cliente):
+    p = (await pedir(cliente, "dueno@kyp.demo", [(BATERIA, 2)])).json()  # contado: se factura al entrar a SAP
+    r = await demo(cliente, "emitir_nota_credito", tienda="kyp")
+    assert r["ok"] and "9,440.00" in r["mensaje"]
+    await cliente.entrar("dueno@kyp.demo")
+    f = next(x for x in (await cliente.pedir("GET", "/v1/cuenta/facturas")).json() if x["numero"] == p["factura"])
+    assert f["saldo"] == 18880 - 9440
 
 
 async def test_pago_con_tarjeta_aprobado(cliente, azul):

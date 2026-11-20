@@ -7,13 +7,18 @@ from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from lcdc_api import reloj
 from lcdc_api.config import get_settings
+from lcdc_api.db import sesiones
 from lcdc_api.pedidos import ErrorPedido, trabajar
-from lcdc_api.rutas import bo, carrito, catalogo, cuenta, demo, pagos, pedidos, sesion
+from lcdc_api.rutas import asistente, bo, carrito, catalogo, cuenta, demo, devoluciones, pagos, pedidos, sesion
 
 
 @asynccontextmanager
 async def vida(_: FastAPI):
+    async with sesiones()() as db:
+        await reloj.cargar(db)
+        await db.commit()
     tarea = asyncio.create_task(trabajar()) if get_settings().COLA_ACTIVA else None
     yield
     if tarea:
@@ -26,7 +31,7 @@ app = FastAPI(title="LCDC Autopartes B2B", version="0.1.0", lifespan=vida)
 # Demo local: web, backoffice, consola y la app de Expo llaman desde otros puertos.
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 
-for r in (sesion, catalogo, carrito, pedidos, cuenta, pagos, bo, demo):
+for r in (sesion, catalogo, carrito, pedidos, cuenta, pagos, devoluciones, asistente, bo, demo):
     app.include_router(r.router)
 
 

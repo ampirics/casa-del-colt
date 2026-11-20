@@ -125,8 +125,11 @@ async def test_credito_y_facturas(cliente):
     c = (await cliente.pedir("GET", "/v1/cuenta/credito")).json()
     assert c == {"limite": 350000, "usado": 267600, "disponible": 82400, "plazo_dias": 30,
                  "bloqueada": False, "facturas_vencidas": 0}
+    # Usado = facturas con saldo + el pedido de anoche que sigue abierto.
     f = (await cliente.pedir("GET", "/v1/cuenta/facturas", params={"estado": "pendiente"})).json()
-    assert sum(x["saldo"] for x in f) == pytest.approx(267600)
+    abiertos = [p for p in (await cliente.pedir("GET", "/v1/pedidos")).json() if p["factura"] is None
+                and p["estado"] not in ("rechazado", "en_espera_de_credito")]
+    assert sum(x["saldo"] for x in f) + sum(p["total"] for p in abiertos) == pytest.approx(267600)
     assert all(x["estado"] == "pendiente" for x in f)
 
     await cliente.entrar("compras@rap.demo")
@@ -165,4 +168,4 @@ async def test_reglas(cliente):
 
 
 async def test_ruta_sin_construir_sin_servidor_falso(cliente):
-    assert (await cliente.pedir("GET", "/v1/devoluciones")).status_code == 404
+    assert (await cliente.pedir("GET", "/v1/no-existe")).status_code == 404

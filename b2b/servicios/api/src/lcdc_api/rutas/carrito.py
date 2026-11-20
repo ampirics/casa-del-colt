@@ -5,7 +5,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from lcdc_api import esquemas
+from lcdc_api import demanda, esquemas
 from lcdc_api.auth import Db, UsuarioTienda
 from lcdc_api.credito import disponible
 from lcdc_api.modelos import LineaCarrito, Regla, Tienda, Usuario
@@ -87,10 +87,12 @@ async def validar(datos: PedidoRapido, u: UsuarioTienda, db: Db):
         if encontrada is None:
             salida.append(esquemas.LineaValidada(codigo=linea.codigo, cantidad=linea.cantidad,
                                                  resultado="no_existe"))
+            demanda.registrar(db, u.tienda_id, f"Código {linea.codigo.strip()}")
             continue
         p, stock = encontrada
         salida.append(esquemas.LineaValidada(
             codigo=p.codigo, cantidad=linea.cantidad, pieza=resumen(p, stock),
             resultado="encontrado" if stock >= linea.cantidad else "sin_existencia",
         ))
+    await db.commit()
     return salida

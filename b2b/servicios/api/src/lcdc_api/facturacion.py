@@ -9,15 +9,15 @@ from fpdf import FPDF
 from sqlalchemy import Integer, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from lcdc_api import adaptadores
+from lcdc_api import adaptadores, reloj
 from lcdc_api.config import get_settings
-from lcdc_api.modelos import TZ, Factura, Pedido, PedidoLinea, Pieza, Tienda, Usuario
+from lcdc_api.modelos import Factura, Pedido, PedidoLinea, Pieza, Tienda, Usuario
 
 CENTAVO = Decimal("0.01")
 
 
 def ahora() -> datetime:
-    return datetime.now(TZ)
+    return reloj.ahora()
 
 
 async def _siguiente_numero(db: AsyncSession, prefijo: str) -> str:
@@ -142,3 +142,15 @@ async def avisar(db: AsyncSession, f: Factura) -> bool:
         texto = (f"Hola, {t.nombre}:\n\nEmitimos la nota de crédito {f.numero} por {_rd(f.monto)}, "
                  f"aplicada a tu cuenta.\n\nPuedes verla aquí: {url_pdf(f.numero)}\n\nLa Casa del Colt")
     return await adaptadores.enviar_correo(para, asunto, texto, [(f"{f.numero}.pdf", await pdf(db, f))])
+
+
+async def nota_por_devolucion(db: AsyncSession, d) -> Factura:
+    """Nota de crédito por una devolución aceptada: cantidad × precio facturado + ITBIS, aplicada a su factura."""
+    f = await db.get(Factura, d.factura)
+    precio = await db.scalar(select(PedidoLinea.precio).where(PedidoLinea.pedido == f.pedido,
+                                                              PedidoLinea.codigo == d.codigo))
+    subtotal = precio * d.cantidad
+    monto = subtotal + (subtotal * Decimal("0.18")).quantize(CENTAVO)
+    nc = await nota_de_credito(db, f, monto)
+    d.estado, d.nota_credito = "nota_emitida", nc.numero
+    return nc

@@ -3,7 +3,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import distinct, func, or_, select
 
-from lcdc_api import esquemas
+from lcdc_api import demanda, esquemas
 from lcdc_api.auth import Db, usuario_opcional
 from lcdc_api.catalogo import CATEGORIAS
 from lcdc_api.modelos import Existencia, Pieza, Regla, Usuario
@@ -60,6 +60,7 @@ async def buscar(
     marca: str | None = None,
     existencia: Literal["disponible", "pocas", "sin"] | None = None,
     pagina: Annotated[int, Query(ge=1)] = 1,
+    u: Annotated[Usuario | None, Depends(usuario_opcional)] = None,
 ):
     stmt = con_stock()
     if q:
@@ -86,6 +87,9 @@ async def buscar(
         stmt = stmt.where(total_stock > POCAS)
 
     total = await db.scalar(select(func.count()).select_from(stmt.subquery()))
+    if total == 0 and pagina == 1 and u and u.tienda_id and (q or vehiculo):
+        demanda.registrar(db, u.tienda_id, " · ".join(x for x in (q, (vehiculo or "").replace("|", " ")) if x))
+        await db.commit()
     pagina_stmt = stmt.order_by(Pieza.nombre, Pieza.codigo).offset((pagina - 1) * POR_PAGINA)
     piezas = await resumenes(db, pagina_stmt.limit(POR_PAGINA))
     return esquemas.Busqueda(total=total, pagina=pagina, piezas=piezas)
