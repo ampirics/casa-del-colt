@@ -1,14 +1,15 @@
 # Diseño
 
 - Estilo elegido: propuesta 1, Pista.
-- `lcdc-b2b.pen`: archivo de Pencil con todas las pantallas. Se guarda aquí cuando Pencil termine de generarlas.
+- `lcdc-b2b.pen`: archivo de Pencil con todas las pantallas. Se abre con la app de pen.dev.
+- `assets/`: las imágenes que usa el archivo. Tiene que quedar al lado del `.pen`.
 - `prompt-pencil-final.md`: el prompt con el que se generan.
 - `prompt-pencil-ajustes.md`: correcciones a la barra de pestañas, el botón del asistente y los espacios.
 - Prefijos de los frames: MOV (app móvil), WEB (portal), BO (backoffice), SIM-SAP, SIM-WA y DEMO.
 
 ## Exportación final
 
-Cuando Pencil termine y las correcciones estén aplicadas, se exporta todo a `diseno/export/` para que la app completa quede documentada sin abrir Pencil:
+Pendiente: se exporta todo a `diseno/export/` para que la app completa quede documentada sin abrir Pencil:
 
 | Carpeta | Contenido |
 |---|---|
