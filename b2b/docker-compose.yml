@@ -33,5 +33,23 @@ services:
     ports:
       - "4180:80"
 
+  backoffice:
+    build:
+      context: .
+      dockerfile: apps/backoffice/Dockerfile
+      additional_contexts:
+        catalogo: ../frontend/assets/colt
+    ports:
+      - "4120:4120"
+
+  demo:
+    build:
+      context: .
+      dockerfile: apps/demo/Dockerfile
+      additional_contexts:
+        catalogo: ../frontend/assets/colt
+    ports:
+      - "4130:4130"
+
 volumes:
   db:
