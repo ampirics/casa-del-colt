@@ -4,6 +4,23 @@ Plataforma para que los mayoristas de La Casa del Colt pidan solos, a cualquier 
 
 Lee primero `docs/documento-360.md`.
 
+## Pantallas para todos
+
+Las 92 pantallas están exportadas en `diseno/export/`, una carpeta común que todos leen. No hace falta tener Pencil.
+
+| Qué te toca | Dónde están tus pantallas |
+|---|---|
+| App móvil (Cristian) | `diseno/export/png/movil/` (34) |
+| Portal web (Roylin) | `diseno/export/png/web/` (17) |
+| Backoffice (Yahinniel) | `diseno/export/png/backoffice/` (18) |
+| Consola de la demo (Yahinniel) | `diseno/export/png/demo/` (8) |
+| WhatsApp simulado (Yahinniel) | `diseno/export/png/sim-wa/` (7) |
+| Simulador de SAP (Emmanuel) | `diseno/export/png/sim-sap/` (8) |
+
+Las mismas pantallas están en SVG en `diseno/export/svg/` y todas juntas en `diseno/export/lcdc-b2b-pantallas.pdf`. El flujo completo de la demo está en `diseno/export/png/flujo-de-punta-a-punta.png`.
+
+"Dueño" en la tabla de abajo es quién puede cambiar una carpeta. Leerlas, las leen todos.
+
 ## Carpetas y dueños
 
 | Carpeta | Contenido | Dueño |
