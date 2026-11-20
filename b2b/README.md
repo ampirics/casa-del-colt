@@ -27,7 +27,7 @@ Las reglas de carpetas del resto del repo (`frontend/`, `backend/`) no aplican d
 
 | Parte | Tecnología | Dueño |
 |---|---|---|
-| App móvil | Flutter (iOS y Android con una sola base de código) | Cristian |
+| App móvil | React Native con Expo y TypeScript (iOS y Android con una sola base de código) | Cristian |
 | Portal web | Next.js 16, React, TypeScript y Tailwind | Roylin |
 | Backoffice y consola de la demo | Next.js 16, React, TypeScript y Tailwind | Yahinniel |
 | API y simuladores | Python 3.12 con FastAPI, SQLAlchemy y Alembic | Emmanuel |
@@ -36,6 +36,22 @@ Las reglas de carpetas del resto del repo (`frontend/`, `backend/`) no aplican d
 | Entorno local | Docker Compose | Emmanuel |
 
 Web, backoffice y API usan lo mismo que Ora (`frontend/admin` y `backend/ora-core`), para que el backoffice pueda pasar a ser un módulo de Ora.
+
+## El diseño es una guía
+
+Las pantallas de `diseno/` definen qué va en cada pantalla, la marca y el estilo. No son una plantilla para copiar pixel por pixel: si el diseño tiene un error de layout, se corrige en el código y no se copia.
+
+Por encima del diseño van estas reglas:
+
+- Espaciado en múltiplos de 8 px; márgenes laterales de 16 px en móvil y 24 px en escritorio.
+- Elementos de una misma fila alineados y con la misma altura.
+- Áreas táctiles de al menos 44 px.
+- Ningún texto cortado ni encimado, con cualquier largo de nombre o de monto.
+- Ningún elemento flotante tapa a otro. El botón del asistente va solo con su ícono y nunca tapa la barra de pestañas, los botones ni los totales; los avisos aparecen por encima de él.
+- Bordes de acento rectos o sin borde.
+- Respetar las áreas seguras del teléfono y probar en pantalla pequeña y grande.
+- Estados vacío, cargando y error en toda pantalla que cargue datos.
+- Contraste suficiente y texto legible; el color nunca es la única señal de un estado.
 
 ## Levantar todo
 

@@ -191,10 +191,26 @@ Correcciones acordadas antes de generar todas las pantallas:
 | # | Corrección | Cómo se resuelve |
 |---|---|---|
 | 1 | "Repetir último pedido" debe resaltar. | Colores invertidos: fondo negro, ícono y texto en blanco. Los otros tres accesos quedan en gris. |
-| 2 | El botón principal de la barra inferior no destaca. | Botón central más grande, relleno rojo, ícono blanco, elevado sobre la barra. |
+| 2 | El botón principal de la barra inferior no destaca. | Cinco pestañas iguales; "Pedido rápido" se distingue con su ícono en un rectángulo negro, sin círculo ni elevación. |
 | 3 | El borde lateral redondeado del menú no gusta. | Regla general: los bordes de acento son rectos o no existen. |
-| 4 | Falta el botón del asistente. | Botón flotante en todas las pantallas. |
+| 4 | Falta el botón del asistente. | Botón flotante solo con un ícono propio, sin texto, que nunca tapa la barra de pestañas ni los avisos. |
 | 5 | Las otras propuestas estorban. | Se mueven a una zona "Archivo" del mismo archivo de diseño. |
+
+### El diseño es una guía
+
+Las pantallas de la carpeta de diseño definen qué va en cada pantalla, la marca y el estilo. No son una plantilla para copiar pixel por pixel: si el diseño tiene un error de layout, se corrige en el código y no se copia.
+
+Por encima del diseño van estas reglas:
+
+- Espaciado en múltiplos de 8 px; márgenes laterales de 16 px en móvil y 24 px en escritorio.
+- Elementos de una misma fila alineados y con la misma altura.
+- Áreas táctiles de al menos 44 px.
+- Ningún texto cortado ni encimado, con cualquier largo de nombre o de monto.
+- Ningún elemento flotante tapa a otro. El botón del asistente va solo con su ícono y nunca tapa la barra de pestañas, los botones ni los totales; los avisos aparecen por encima de él.
+- Bordes de acento rectos o sin borde.
+- Respetar las áreas seguras del teléfono y probar en pantalla pequeña y grande.
+- Estados vacío, cargando y error en toda pantalla que cargue datos.
+- Contraste suficiente y texto legible; el color nunca es la única señal de un estado.
 
 Pendiente: decidir si los íconos llevan las tres líneas de velocidad o van sin ellas. Existen las dos versiones.
 
@@ -236,7 +252,7 @@ Assets: el logo, los 33 íconos y las 30 fotos escogidas van en `paquetes/marca/
 
 | Parte | Tecnología | Dueño |
 |---|---|---|
-| App móvil | Flutter (iOS y Android con una sola base de código) | Cristian |
+| App móvil | React Native con Expo y TypeScript (iOS y Android con una sola base de código) | Cristian |
 | Portal web | Next.js 16, React, TypeScript y Tailwind | Roylin |
 | Backoffice y consola de la demo | Next.js 16, React, TypeScript y Tailwind | Yahinniel |
 | API y simuladores | Python 3.12 con FastAPI, SQLAlchemy y Alembic | Emmanuel |
@@ -245,7 +261,7 @@ Assets: el logo, los 33 íconos y las 30 fotos escogidas van en `paquetes/marca/
 | Entorno local | Docker Compose | Emmanuel |
 
 - Web, backoffice y API usan lo mismo que Ora, para que nadie aprenda nada nuevo y el backoffice pueda pasar a ser un módulo de Ora.
-- La app móvil va en Flutter porque una sola base de código cubre iOS y Android, dibuja el diseño Pista idéntico en los dos y sirve de base para la app de vendedores sin internet de la fase 2.
+- La app móvil va en React Native con Expo: una sola base de código cubre iOS y Android, y usa el mismo lenguaje que el portal y el backoffice, así que el equipo web puede apoyar y se comparten tipos y lógica.
 
 ## 14. Entorno local de la demo
 

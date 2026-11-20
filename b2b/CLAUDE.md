@@ -12,7 +12,7 @@ Pregunta con quién hablas si no lo sabes. Cada quien cambia solo su carpeta:
 Reglas:
 
 - Español en la interfaz, en docs y en commits. Sin emojis.
-- Diseño: estilo Pista, con los tokens e íconos de `paquetes/marca`. Bordes de acento rectos o ninguno.
+- Diseño: estilo Pista, con los tokens e íconos de `paquetes/marca`. El diseño es una guía: las reglas de layout de `README.md` van primero, y un error del diseño se corrige en el código, no se copia.
 - Precios, códigos y marcas salen del catálogo, nunca inventados.
 - Sin IA real en la demo: el asistente y el bot de WhatsApp responden preguntas predefinidas.
 - Nada de credenciales reales. `.env` no se sube.
