@@ -1,6 +1,7 @@
+import { intencion } from "./intencion";
 import { ErrorApi } from "./local";
 import { URL_API } from "./red";
-import type { Api, Carrito, Credito, LineaCarrito, Pedido, PiezaDetalle, PiezaResumen } from "./tipos";
+import type { Api, Carrito, Credito, LineaCarrito, Pedido, PiezaDetalle, PiezaResumen, RespuestaAsistente } from "./tipos";
 
 const BASE = URL_API;
 let token: string | null = null;
@@ -63,6 +64,11 @@ const pedido = (p: any): Pedido => ({
   factura: p.factura ?? null,
   historial: p.historial ?? [],
 });
+
+async function responder(id: string): Promise<RespuestaAsistente> {
+  const r: any = await pedir(`/v1/asistente/preguntas/${encodeURIComponent(id)}`, { metodo: "POST" });
+  return { texto: r.texto, piezas: (r.piezas ?? []).map((p: any) => ({ pieza: pieza(p), cantidad: 1 })), filas: [], accion: r.accion === "agregar_todo_al_carrito" ? { tipo: "agregar_todo", etiqueta: "Agregar todo al carrito" } : null };
+}
 
 export const apiRemota: Api = {
   entrar: async (usuario, clave) => {
@@ -138,8 +144,13 @@ export const apiRemota: Api = {
   notificaciones: noEnContrato("Las notificaciones"),
   marcarLeidas: async () => {},
   preguntasAsistente: async () => pedir("/v1/asistente/preguntas"),
-  responderAsistente: async (id) => {
-    const r: any = await pedir(`/v1/asistente/preguntas/${encodeURIComponent(id)}`, { metodo: "POST" });
-    return { texto: r.texto, piezas: (r.piezas ?? []).map((p: any) => ({ pieza: pieza(p), cantidad: 1 })), filas: [], accion: r.accion === "agregar_todo_al_carrito" ? { tipo: "agregar_todo", etiqueta: "Agregar todo al carrito" } : null };
+  responderAsistente: responder,
+  preguntarAsistente: async (texto) => {
+    const i = intencion(texto);
+    if (i.tipo === "debo" || i.tipo === "pedido" || i.tipo === "falta") return responder(i.tipo);
+    if (i.tipo !== "buscar" || !i.q) return { texto: "Puedo buscarte una pieza, decirte cuánto debes, dónde va tu pedido o qué te falta de lo que pides siempre.", piezas: [], filas: [], accion: null };
+    const r = await apiRemota.buscarPiezas({ q: i.q });
+    if (r.total === 0) return { texto: `No encontré nada en el catálogo para «${i.q}».`, piezas: [], filas: [], accion: { tipo: "ir", etiqueta: "Buscar por vehículo", destino: "/vehiculo" } };
+    return { texto: `Encontré ${r.total} para «${i.q}»:`, piezas: r.piezas.slice(0, 4).map((p) => ({ pieza: p, cantidad: 1 })), filas: [], accion: r.total > 4 ? { tipo: "ir", etiqueta: `Ver las ${r.total} en el catálogo`, destino: `/buscar?q=${encodeURIComponent(i.q)}` } : null };
   },
 };

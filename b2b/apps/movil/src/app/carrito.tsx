@@ -68,7 +68,7 @@ export default function Carrito() {
     return (
       <Pantalla encabezado={<Encabezado titulo="Carrito" atras derecha={null} />}>
         <Vacio icono="nav-carrito" titulo="Tu carrito está vacío" texto="Busca por código o por vehículo, o repite tu último pedido en un toque.">
-          <Boton titulo="Repetir último pedido" alTocar={repetir} />
+          <Boton titulo="Repetir pedido" alTocar={repetir} />
           <Boton titulo="Ir al pedido rápido" tipo="contorno" alTocar={() => router.navigate("/pedido-rapido")} />
         </Vacio>
       </Pantalla>

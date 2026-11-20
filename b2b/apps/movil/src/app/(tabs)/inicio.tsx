@@ -9,6 +9,7 @@ import type { NombreIcono } from "@/datos/iconos";
 import { useAviso, useCarrito, usePermisos, useSesion } from "@/estado/almacenes";
 import { useCarga } from "@/estado/useCarga";
 import { dinero, fechaCorta, hora, saludo } from "@/tema/formato";
+import { Entrada, Tocable } from "@/componentes/movimiento";
 import { color, esp, fuente, radio, tactil } from "@/tema/tema";
 
 const pasos: Pedido["estado"][] = ["recibido", "aprobado", "en_preparacion", "despachado", "entregado"];
@@ -52,12 +53,12 @@ function UltimoPedido({ p }: { p: Pedido }) {
 
 function Acceso({ icono, titulo, alTocar, destacado }: { icono: NombreIcono; titulo: string; alTocar: () => void; destacado?: boolean }) {
   return (
-    <Pressable onPress={alTocar} accessibilityRole="button" accessibilityLabel={titulo} style={({ pressed }) => ({ flex: 1, minHeight: 104, padding: 6, gap: 8, alignItems: "center", justifyContent: "center", borderRadius: radio, backgroundColor: destacado ? color.negro : color.gris1, opacity: pressed ? 0.8 : 1 })}>
-      <Icono nombre={icono} tam={28} claro={destacado} />
-      <Texto tono={destacado ? color.blanco : color.tinta} style={{ fontFamily: destacado ? fuente.italica : fuente.semi, fontSize: 12, lineHeight: 14, textAlign: "center" }} numberOfLines={3}>
+    <Tocable onPress={alTocar} escala={0.94} accessibilityRole="button" accessibilityLabel={titulo} style={{ flex: 1, minHeight: 96, paddingHorizontal: 4, paddingVertical: 10, gap: 8, alignItems: "center", justifyContent: "center", borderRadius: radio, backgroundColor: destacado ? color.rojoSuave : color.gris1, borderBottomWidth: 3, borderBottomColor: destacado ? color.rojo : color.gris1 }}>
+      <Icono nombre={icono} tam={28} tono={destacado ? color.rojo : undefined} />
+      <Texto tono={destacado ? color.rojo : color.tinta} style={{ fontFamily: destacado ? fuente.negrita : fuente.semi, fontSize: 12, lineHeight: 14, textAlign: "center" }} numberOfLines={2}>
         {titulo}
       </Texto>
-    </Pressable>
+    </Tocable>
   );
 }
 
@@ -107,7 +108,7 @@ export default function Inicio() {
       alRefrescar={() => recargar(true)}
     >
         <View style={{ backgroundColor: color.negro, paddingTop: m.top + esp.s, paddingHorizontal: esp.m, paddingBottom: esp.m, gap: 12, overflow: "hidden" }}>
-          <Franjas style={{ top: m.top + 64, opacity: 0.9 }} />
+          <Franjas style={{ top: m.top + 64, opacity: 0.4 }} />
           <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
             <LogoLCDC />
             <AccionesEncabezado />
@@ -149,7 +150,7 @@ export default function Inicio() {
               </>
             ) : datos.credito.bloqueada ? (
               <>
-                <Aviso tono="negro" icono="est-bloqueado" titulo="Tu cuenta está bloqueada" texto="Tienes facturas con más de 60 días. Paga para volver a hacer pedidos." />
+                <Aviso icono="est-bloqueado" titulo="Tu cuenta está bloqueada" texto="Tienes facturas con más de 60 días. Paga para volver a hacer pedidos." />
                 {vencida ? (
                   <Tarjeta>
                     <Texto v="fuerte" style={{ fontFamily: fuente.numero }}>
@@ -164,33 +165,39 @@ export default function Inicio() {
                 <ResumenCredito credito={datos.credito} />
               </>
             ) : (
-              <ResumenCredito credito={datos.credito} pasa={carrito?.pasaDelDisponiblePor} />
+              <Entrada>
+                <ResumenCredito credito={datos.credito} pasa={carrito?.pasaDelDisponiblePor} />
+              </Entrada>
             )}
 
             {!pendiente ? (
-              <View style={{ flexDirection: "row", gap: esp.s }}>
+              <Entrada orden={1} style={{ flexDirection: "row", gap: esp.s }}>
                 <Acceso icono="nav-pedido-rapido" titulo="Pedido rápido" alTocar={() => router.navigate("/pedido-rapido")} />
-                <Acceso icono="nav-pedidos" titulo={repitiendo ? "Agregando…" : "Repetir último pedido"} alTocar={repetir} destacado />
+                <Acceso icono="nav-pedidos" titulo={repitiendo ? "Agregando…" : "Repetir pedido"} alTocar={repetir} destacado />
                 <Acceso icono="nav-facturas" titulo="Mis facturas" alTocar={() => router.navigate("/facturas")} />
                 {puedePagar ? <Acceso icono="nav-pagar" titulo="Pagar" alTocar={() => router.push("/pagar")} /> : <Acceso icono="nav-devolucion" titulo="Devoluciones" alTocar={() => router.navigate("/devoluciones")} />}
-              </View>
+              </Entrada>
             ) : null}
 
-            {datos.pedidos[0] ? <UltimoPedido p={datos.pedidos[0]} /> : null}
+            {datos.pedidos[0] ? (
+              <Entrada orden={2}>
+                <UltimoPedido p={datos.pedidos[0]} />
+              </Entrada>
+            ) : null}
 
             {datos.comprar.length > 0 && puedePedir ? (
-              <View>
+              <Entrada orden={3}>
                 <TituloSeccion accion={{ etiqueta: "Ver todo", alTocar: () => router.navigate("/pedidos") }}>Comprar de nuevo</TituloSeccion>
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -esp.m }} contentContainerStyle={{ paddingHorizontal: esp.m, gap: esp.s }}>
                   {datos.comprar.map((p) => (
                     <TarjetaPieza key={p.codigo} pieza={p} />
                   ))}
                 </ScrollView>
-              </View>
+              </Entrada>
             ) : null}
 
             {datos.frecuentes.length > 0 && puedePedir ? (
-              <View>
+              <Entrada orden={4}>
                 <TituloSeccion>Tus compras frecuentes</TituloSeccion>
                 <Tarjeta style={{ paddingVertical: 4 }}>
                   {datos.frecuentes.map((f, i) => (
@@ -216,10 +223,10 @@ export default function Inicio() {
                     </View>
                   ))}
                 </Tarjeta>
-              </View>
+              </Entrada>
             ) : null}
 
-            <View>
+            <Entrada orden={5}>
               <TituloSeccion>Categorías</TituloSeccion>
               <View style={{ flexDirection: "row", flexWrap: "wrap", gap: esp.s }}>
                 {categorias.map((c) => (
@@ -233,7 +240,7 @@ export default function Inicio() {
                   </Pressable>
                 ))}
               </View>
-            </View>
+            </Entrada>
           </>
         ) : null}
       </View>

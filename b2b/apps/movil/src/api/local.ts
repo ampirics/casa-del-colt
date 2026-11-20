@@ -1,4 +1,5 @@
 import bruto from "@/datos/catalogo.json";
+import { intencion } from "./intencion";
 import { ITBIS } from "@/tema/negocio";
 import { fueraDeHorario } from "@/tema/formato";
 import type {
@@ -319,6 +320,63 @@ function nuevoId(prefijo: string, n: number) {
   return `${prefijo}-${String(n).padStart(4, "0")}`;
 }
 
+const vacio: RespuestaAsistente = { texto: "", piezas: [], filas: [], accion: null };
+const sinonimos: Record<string, string> = { pastilla: "banda", pastillas: "bandas", balata: "banda", balatas: "bandas", acumulador: "bateria", shock: "amortiguador", shocks: "amortiguadores" };
+const AYUDA = "Puedo buscarte una pieza por código, referencia o nombre, decirte cuánto debes, dónde va tu pedido o qué te falta de lo que pides siempre.";
+
+function responder(id: string): RespuestaAsistente {
+  const d = tienda();
+  if (id === "falta") {
+    const faltan = d.frecuentes.filter((f) => !d.carrito.has(f.codigo));
+    if (faltan.length === 0) return { ...vacio, texto: d.frecuentes.length ? "Ya tienes en el carrito todo lo que sueles pedir." : "Todavía no tienes compras frecuentes. Cuando repitas pedidos, aparecen aquí." };
+    return { ...vacio, texto: `Según tus últimos pedidos, estas ${faltan.length} piezas las pides seguido y no las tienes en el carrito:`, piezas: faltan.map((f) => ({ pieza: resumen(porCodigo.get(f.codigo)!), cantidad: f.cantidad })), accion: { tipo: "agregar_todo", etiqueta: "Agregar todo al carrito" } };
+  }
+  if (id === "pedido") {
+    const p = d.pedidos.find((x) => !["entregado", "rechazado"].includes(x.estado)) ?? d.pedidos[0];
+    if (!p) return { ...vacio, texto: "Todavía no tienes pedidos." };
+    const nombres: Record<string, string> = { recibido: "Recibido", en_espera_de_credito: "En espera de crédito", aprobado: "Aprobado", en_preparacion: "En preparación", despachado: "Despachado", entregado: "Entregado", rechazado: "Rechazado" };
+    return { ...vacio, texto: `Tu pedido más reciente en curso es ${p.id}.`, filas: [{ etiqueta: "Estado", valor: nombres[p.estado] }, { etiqueta: "Almacén", valor: p.almacen }, { etiqueta: "Líneas", valor: String(p.lineas.length) }, { etiqueta: "Total", valor: `RD$ ${p.total.toLocaleString("en-US")}` }], accion: { tipo: "ir", etiqueta: "Ver el pedido", destino: `/pedido/${p.id}` } };
+  }
+  if (id === "debo") {
+    const cr = calcularCredito(d);
+    const vencido = d.facturas.filter((f) => f.estado === "vencida").reduce((a, f) => a + f.saldo, 0);
+    return { ...vacio, texto: d.limite > 0 ? "Este es el resumen de tu cuenta:" : "Tu tienda no tiene crédito: pagas cada pedido antes del despacho.", filas: [{ etiqueta: "Saldo", valor: `RD$ ${cr.usado.toLocaleString("en-US")}` }, { etiqueta: "Vencido", valor: `RD$ ${vencido.toLocaleString("en-US")}` }, { etiqueta: "Disponible", valor: `RD$ ${cr.disponible.toLocaleString("en-US")}` }], accion: vencido > 0 && estado.usuario?.rol === "tienda-dueno" ? { tipo: "ir", etiqueta: "Pagar facturas", destino: "/pagar" } : { tipo: "ir", etiqueta: "Ver estado de cuenta", destino: "/facturas" } };
+  }
+  return { ...vacio, texto: "Dime el código, la referencia de fábrica o el nombre de la pieza. Por ejemplo: pastillas de freno Tucson." };
+}
+
+function conversar(texto: string): RespuestaAsistente {
+  const d = tienda();
+  const i = intencion(texto);
+  if (i.tipo === "debo" || i.tipo === "pedido" || i.tipo === "falta") return responder(i.tipo);
+  if (i.tipo === "repetir") {
+    const p = d.pedidos.find((x) => x.estado !== "rechazado");
+    if (!p) return { ...vacio, texto: "Todavía no tienes pedidos para repetir." };
+    return { ...vacio, texto: `Tu último pedido fue ${p.id}, con ${p.lineas.length} líneas. Ajusta las cantidades si quieres y lo agrego al carrito:`, piezas: p.lineas.filter((l) => porCodigo.has(l.pieza.codigo)).map((l) => ({ pieza: resumen(porCodigo.get(l.pieza.codigo)!), cantidad: l.cantidad })), accion: { tipo: "agregar_todo", etiqueta: "Agregar todo al carrito" } };
+  }
+  if (i.tipo === "vendedor") return { ...vacio, texto: `Tu vendedor en LCDC Autopartes es ${d.tienda.vendedor.nombre}.`, filas: [{ etiqueta: "Vendedor", valor: d.tienda.vendedor.nombre }, { etiqueta: "Teléfono", valor: d.tienda.vendedor.telefono }] };
+  if (i.tipo === "saludo") return { ...vacio, texto: `Hola. ${AYUDA}` };
+  if (i.tipo === "gracias") return { ...vacio, texto: "A la orden. Si necesitas otra pieza o revisar tu cuenta, escríbeme." };
+  if (i.tipo === "ayuda") return { ...vacio, texto: AYUDA };
+  if (i.tipo !== "buscar" || !i.q) return responder("buscar");
+  const orden = (a: Cruda, b: Cruda) => Number(total(b) > 0) - Number(total(a) > 0) || Number(!!b.foto) - Number(!!a.foto);
+  const q = i.q;
+  const otra = q.split(" ").map((x) => sinonimos[x] ?? x).join(" ");
+  let hallados = catalogo.filter((p) => coincide(p, { q }));
+  if (hallados.length === 0 && otra !== q) hallados = catalogo.filter((p) => coincide(p, { q: otra }));
+  let exacto = true;
+  if (hallados.length === 0) {
+    exacto = false;
+    const partes = i.q.split(" ").filter((x) => x.length > 2);
+    const puntos = (p: Cruda) => partes.filter((x) => coincide(p, { q: x })).length;
+    hallados = catalogo.map((p) => ({ p, n: puntos(p) })).filter((x) => x.n > 0).sort((a, b) => b.n - a.n || orden(a.p, b.p)).map((x) => x.p);
+  } else hallados = [...hallados].sort(orden);
+  if (hallados.length === 0) return { ...vacio, texto: `No encontré nada en el catálogo para «${i.q}». Prueba con el código, la referencia de fábrica o el vehículo.`, accion: { tipo: "ir", etiqueta: "Buscar por vehículo", destino: "/vehiculo" } };
+  const primeras = hallados.slice(0, 4);
+  const cuantas = hallados.length === 1 ? "1 pieza" : `${hallados.length} piezas`;
+  return { ...vacio, texto: exacto ? (hallados.length > 4 ? `Encontré ${cuantas} para «${i.q}». Estas son las primeras 4:` : `Encontré ${cuantas} para «${i.q}»:`) : `No tengo una coincidencia exacta para «${i.q}». Esto es lo más parecido:`, piezas: primeras.map((p) => ({ pieza: resumen(p), cantidad: 1 })), accion: exacto && hallados.length > 4 ? { tipo: "ir", etiqueta: `Ver las ${hallados.length} en el catálogo`, destino: `/buscar?q=${encodeURIComponent(i.q)}` } : null };
+}
+
 export const apiLocal: Api = {
   entrar: (usuario, clave) =>
     red(() => {
@@ -551,34 +609,15 @@ export const apiLocal: Api = {
   preguntasAsistente: () =>
     red(
       () => [
-        { id: "buscar", texto: "Buscar una pieza" },
-        { id: "falta", texto: "¿Qué me falta de lo que pido siempre?" },
-        { id: "pedido", texto: "¿Dónde va mi pedido?" },
         { id: "debo", texto: "¿Cuánto debo?" },
+        { id: "pedido", texto: "¿Dónde va mi pedido?" },
+        { id: "falta", texto: "¿Qué me falta de lo que pido siempre?" },
+        { id: "buscar", texto: "Buscar una pieza" },
       ],
       100
     ),
 
-  responderAsistente: (id) =>
-    red(() => {
-      const d = tienda();
-      const vacio: RespuestaAsistente = { texto: "", piezas: [], filas: [], accion: null };
-      if (id === "falta") {
-        const faltan = d.frecuentes.filter((f) => !d.carrito.has(f.codigo));
-        if (faltan.length === 0) return { ...vacio, texto: d.frecuentes.length ? "Ya tienes en el carrito todo lo que sueles pedir." : "Todavía no tienes compras frecuentes. Cuando repitas pedidos, aparecen aquí." };
-        return { ...vacio, texto: `Según tus últimos pedidos, estas ${faltan.length} piezas las pides seguido y no las tienes en el carrito:`, piezas: faltan.map((f) => ({ pieza: resumen(porCodigo.get(f.codigo)!), cantidad: f.cantidad })), accion: { tipo: "agregar_todo", etiqueta: "Agregar todo al carrito" } };
-      }
-      if (id === "pedido") {
-        const p = d.pedidos.find((x) => !["entregado", "rechazado"].includes(x.estado)) ?? d.pedidos[0];
-        if (!p) return { ...vacio, texto: "Todavía no tienes pedidos." };
-        const nombres: Record<string, string> = { recibido: "Recibido", en_espera_de_credito: "En espera de crédito", aprobado: "Aprobado", en_preparacion: "En preparación", despachado: "Despachado", entregado: "Entregado", rechazado: "Rechazado" };
-        return { ...vacio, texto: `Tu pedido más reciente en curso es ${p.id}.`, filas: [{ etiqueta: "Estado", valor: nombres[p.estado] }, { etiqueta: "Almacén", valor: p.almacen }, { etiqueta: "Líneas", valor: String(p.lineas.length) }, { etiqueta: "Total", valor: `RD$ ${p.total.toLocaleString("en-US")}` }], accion: { tipo: "ir", etiqueta: "Ver el pedido", destino: `/pedido/${p.id}` } };
-      }
-      if (id === "debo") {
-        const cr = calcularCredito(d);
-        const vencido = d.facturas.filter((f) => f.estado === "vencida").reduce((a, f) => a + f.saldo, 0);
-        return { ...vacio, texto: d.limite > 0 ? "Este es el resumen de tu cuenta:" : "Tu tienda no tiene crédito: pagas cada pedido antes del despacho.", filas: [{ etiqueta: "Saldo", valor: `RD$ ${cr.usado.toLocaleString("en-US")}` }, { etiqueta: "Vencido", valor: `RD$ ${vencido.toLocaleString("en-US")}` }, { etiqueta: "Disponible", valor: `RD$ ${cr.disponible.toLocaleString("en-US")}` }], accion: vencido > 0 && estado.usuario?.rol === "tienda-dueno" ? { tipo: "ir", etiqueta: "Pagar facturas", destino: "/pagar" } : { tipo: "ir", etiqueta: "Ver estado de cuenta", destino: "/facturas" } };
-      }
-      return { ...vacio, texto: "Busca por código, por referencia de fábrica o por vehículo.", accion: { tipo: "ir", etiqueta: "Buscar por vehículo", destino: "/vehiculo" } };
-    }, 500),
+  responderAsistente: (id) => red(() => responder(id), 500),
+
+  preguntarAsistente: (texto) => red(() => conversar(texto), 500),
 };

@@ -1,5 +1,6 @@
 import { Tabs } from "expo-router/js-tabs";
 import { BarraPestanas } from "@/componentes/armazon";
+import { color } from "@/tema/tema";
 
 const padre: Record<string, string> = {
   vehiculo: "buscar",
@@ -14,7 +15,7 @@ export default function Pestanas() {
   return (
     <Tabs
       backBehavior="history"
-      screenOptions={{ headerShown: false }}
+      screenOptions={{ headerShown: false, animation: "shift", sceneStyle: { backgroundColor: color.blanco } }}
       tabBar={({ state, navigateToTab }) => {
         const actual = state.routes[state.index].name;
         const ir = (nombre: string) => {

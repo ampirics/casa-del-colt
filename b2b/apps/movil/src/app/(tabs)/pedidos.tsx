@@ -4,6 +4,7 @@ import { Pressable, ScrollView, View } from "react-native";
 import { api, type Pedido } from "@/api";
 import { Encabezado, Pantalla } from "@/componentes/armazon";
 import { Boton, Cargando, Chip, ErrorCarga, estadosPedido, Filtro, Icono, Texto, Vacio } from "@/componentes/base";
+import { Entrada } from "@/componentes/movimiento";
 import { useCarga } from "@/estado/useCarga";
 import { dinero, fechaHora } from "@/tema/formato";
 import { color, esp, fuente } from "@/tema/tema";
@@ -42,10 +43,11 @@ export default function MisPedidos() {
           <Boton titulo="Hacer un pedido rápido" alTocar={() => router.navigate("/pedido-rapido")} />
         </Vacio>
       ) : (
-        lista.map((p) => {
+        lista.map((p, i) => {
           const e = estadosPedido[p.estado];
           return (
-            <Pressable key={p.id} onPress={() => router.navigate(`/pedido/${p.id}`)} accessibilityRole="button" accessibilityLabel={`Pedido ${p.id}, ${e.texto}, ${dinero(p.total)}`} style={{ flexDirection: "row", gap: 12, paddingVertical: esp.m, borderBottomWidth: 1, borderBottomColor: color.gris2 }}>
+            <Entrada key={p.id} orden={i}>
+            <Pressable onPress={() => router.navigate(`/pedido/${p.id}`)} accessibilityRole="button" accessibilityLabel={`Pedido ${p.id}, ${e.texto}, ${dinero(p.total)}`} style={{ flexDirection: "row", gap: 12, paddingVertical: esp.m, borderBottomWidth: 1, borderBottomColor: color.gris2 }}>
               <Icono nombre={e.icono} tam={32} />
               <View style={{ flex: 1, gap: 4 }}>
                 <View style={{ flexDirection: "row", justifyContent: "space-between", gap: esp.s }}>
@@ -62,6 +64,7 @@ export default function MisPedidos() {
                 <Chip texto={e.texto} fondo={e.fondo} tono={e.tono} />
               </View>
             </Pressable>
+            </Entrada>
           );
         })
       )}

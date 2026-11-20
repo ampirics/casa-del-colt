@@ -235,6 +235,24 @@ test("el asistente responde con los datos de la tienda", async () => {
   assert.equal((await api.responderAsistente("debo")).filas.length, 3);
 });
 
+test("el asistente entiende texto libre y busca en el catálogo", async () => {
+  await entrar("dueno@rap.demo");
+  assert.equal((await api.preguntarAsistente("oye, ¿cuánto debo?")).filas.length, 3);
+  assert.equal((await api.preguntarAsistente("dónde va mi pedido")).accion?.destino, "/pedido/P-26-10871");
+  const repetir = await api.preguntarAsistente("repíteme el último pedido");
+  assert.equal(repetir.accion?.tipo, "agregar_todo");
+  assert.ok(repetir.piezas.length > 0);
+  const { piezas } = await api.buscarPiezas({ q: "filtro" });
+  const busca = await api.preguntarAsistente("¿Tienes filtro?");
+  assert.ok(busca.piezas.length > 0 && busca.piezas.length <= 4);
+  for (const x of busca.piezas) assert.ok(piezas.some((p) => p.codigo === x.pieza.codigo && p.precio === x.pieza.precio));
+  const nada = await api.preguntarAsistente("zzqqxx");
+  assert.equal(nada.piezas.length, 0);
+  assert.equal(nada.accion?.destino, "/vehiculo");
+  assert.equal((await api.preguntarAsistente("hola")).piezas.length, 0);
+  assert.ok((await api.preguntarAsistente("quién es mi vendedor")).filas.some((f) => f.valor === "Luis Almonte"));
+});
+
 test("los datos de una tienda no se mezclan con los de otra", async () => {
   await entrar("dueno@rap.demo");
   const { piezas } = await api.buscarPiezas({});

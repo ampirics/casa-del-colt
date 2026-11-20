@@ -1,6 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { create } from "zustand";
-import { api, demo, ErrorApi, type Carrito, type Sesion, type Vehiculo } from "@/api";
+import { api, demo, ErrorApi, type Carrito, type RespuestaAsistente, type Sesion, type Vehiculo } from "@/api";
 
 const CLAVE = "lcdc.sesion";
 
@@ -38,6 +38,8 @@ export const useSesion = create<EstadoSesion>((set) => ({
     await AsyncStorage.removeItem(CLAVE).catch(() => {});
     useCarrito.setState({ carrito: null });
     useVehiculo.setState({ vehiculo: null });
+    useAsistente.getState().limpiar();
+    useAsistente.setState({ abierto: false });
     set({ sesion: null });
   },
 }));
@@ -99,10 +101,49 @@ export const useAviso = create<EstadoAviso>((set) => ({
   cerrar: () => set({ aviso: null }),
 }));
 
-export const useAsistente = create<{ abierto: boolean; abrir(): void; cerrar(): void }>((set) => ({
+export interface MensajeAsistente {
+  id: number;
+  de: "yo" | "asistente";
+  texto: string;
+  respuesta: RespuestaAsistente | null;
+  pendiente: boolean;
+  nuevo: boolean;
+}
+
+interface EstadoAsistente {
+  abierto: boolean;
+  mensajes: MensajeAsistente[];
+  ocupado: boolean;
+  abrir(): void;
+  cerrar(): void;
+  limpiar(): void;
+  visto(id: number): void;
+  enviar(texto: string): Promise<void>;
+}
+
+let serie = 0;
+export const useAsistente = create<EstadoAsistente>((set, get) => ({
   abierto: false,
+  mensajes: [],
+  ocupado: false,
   abrir: () => set({ abierto: true }),
   cerrar: () => set({ abierto: false }),
+  limpiar: () => set({ mensajes: [], ocupado: false }),
+  visto: (id) => set((s) => ({ mensajes: s.mensajes.map((m) => (m.id === id ? { ...m, nuevo: false } : m)) })),
+  async enviar(texto) {
+    const limpio = texto.trim();
+    if (!limpio || get().ocupado) return;
+    const id = ++serie;
+    const mio: MensajeAsistente = { id: ++serie, de: "yo", texto: limpio, respuesta: null, pendiente: false, nuevo: true };
+    set((s) => ({ ocupado: true, mensajes: [...s.mensajes, mio, { id, de: "asistente", texto: "", respuesta: null, pendiente: true, nuevo: true }] }));
+    const poner = (c: Partial<MensajeAsistente>) => set((s) => ({ ocupado: false, mensajes: s.mensajes.map((m) => (m.id === id ? { ...m, ...c, pendiente: false } : m)) }));
+    try {
+      const [r] = await Promise.all([api.preguntarAsistente(limpio), new Promise((ok) => setTimeout(ok, 900))]);
+      poner({ texto: r.texto, respuesta: r });
+    } catch (x) {
+      poner({ texto: x instanceof ErrorApi && x.codigo === "sin_conexion" ? "Estoy sin conexión. Inténtalo de nuevo cuando vuelva la señal." : "No pude responder ahora. Inténtalo de nuevo." });
+    }
+  },
 }));
 
 export const useModoDemo = create<{ sinConexion: boolean; poner(v: boolean): void }>((set) => ({

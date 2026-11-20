@@ -111,8 +111,8 @@ function Resultados({ q0, categoria0 }: { q0: string; categoria0?: Categoria }) 
               </Pressable>
             ) : null}
           </View>
-          {datos.piezas.map((p) => (
-            <FilaPieza key={p.codigo} pieza={p} />
+          {datos.piezas.map((p, i) => (
+            <FilaPieza key={p.codigo} pieza={p} orden={i} />
           ))}
           {datos.total > datos.piezas.length ? (
             <Texto v="chico" tono={color.gris3} style={{ textAlign: "center", marginTop: esp.m }}>

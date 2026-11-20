@@ -73,7 +73,7 @@ npx expo-doctor
 | Carpeta | Contenido |
 |---|---|
 | `src/app` | Pantallas (Expo Router). `(tabs)` son las que llevan barra de pestañas |
-| `src/componentes` | `base.tsx` (texto, botones, íconos, avisos) y `armazon.tsx` (encabezado, pestañas, asistente, tarjetas de pieza) |
+| `src/componentes` | `base.tsx` (texto, botones, íconos, avisos), `armazon.tsx` (encabezado, pestañas, tarjetas de pieza), `asistente.tsx` (botón y chat del asistente) y `movimiento.tsx` (animaciones; respetan «reducir movimiento» del teléfono) |
 | `src/api` | Tipos, adaptador local y adaptador de la API |
 | `src/estado` | Sesión, carrito, vehículo elegido, avisos y permisos |
 | `src/tema` | Colores, tipografía y formato de montos y fechas |
@@ -103,6 +103,6 @@ El adaptador `api` no puede cubrir estas funciones porque el contrato todavía n
 
 ## Pendiente
 
-- Sin IA real: el asistente responde cuatro preguntas predefinidas con los datos de la tienda.
+- Sin IA real: el asistente es un chat que reconoce la intención por palabras clave (`src/api/intencion.ts`) y responde con los datos de la tienda o buscando en el catálogo. No genera texto ni inventa precios. El contrato solo tiene las preguntas predefinidas; el texto libre no está en `openapi.yaml`.
 - Los PDF de facturas y estado de cuenta no se generan en la demo.
 - Sin modo sin conexión real: hay un interruptor en Perfil que simula la falla para ver los estados de error.

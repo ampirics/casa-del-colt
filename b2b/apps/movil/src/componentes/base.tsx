@@ -5,6 +5,7 @@ import Svg, { Path, SvgXml } from "react-native-svg";
 import { URL_FOTOS, type Categoria, type EstadoPedido, type Existencia } from "@/api";
 import { iconos, type NombreIcono } from "@/datos/iconos";
 import { color, esp, fuente, radio, tactil } from "@/tema/tema";
+import { Entrada, Hueso, Latido, LineasCarga, Tocable } from "./movimiento";
 
 type Variante = "cuerpo" | "chico" | "mini" | "etiqueta" | "fuerte" | "titulo" | "tituloGrande" | "seccion" | "numero" | "numeroGrande" | "boton";
 
@@ -26,8 +27,8 @@ export function Texto({ v = "cuerpo", tono = color.tinta, style, ...p }: TextPro
   return <Text {...p} style={[variantes[v], { color: tono }, style]} />;
 }
 
-export function Icono({ nombre, tam = 24, claro = false }: { nombre: NombreIcono; tam?: number; claro?: boolean }) {
-  const xml = claro ? iconos[nombre].replaceAll("#111111", "#FFFFFF") : iconos[nombre];
+export function Icono({ nombre, tam = 24, claro = false, tono }: { nombre: NombreIcono; tam?: number; claro?: boolean; tono?: string }) {
+  const xml = tono ? iconos[nombre].replaceAll("#111111", tono).replaceAll("#ED1821", tono) : claro ? iconos[nombre].replaceAll("#111111", "#FFFFFF") : iconos[nombre];
   return <SvgXml xml={xml} width={tam} height={tam} />;
 }
 
@@ -104,26 +105,20 @@ export function Boton({ titulo, alTocar, tipo = "primario", icono, cargando, des
   const fondo = tipo === "primario" ? color.rojo : tipo === "negro" ? color.negro : tipo === "contorno" ? color.blanco : "transparent";
   const tono = tipo === "primario" || tipo === "negro" ? color.blanco : tipo === "texto" ? color.rojo : color.tinta;
   return (
-    <Pressable
+    <Tocable
       onPress={alTocar}
       disabled={inactivo}
       accessibilityRole="button"
       accessibilityLabel={titulo}
       accessibilityState={{ disabled: !!inactivo, busy: !!cargando }}
-      style={({ pressed }) => [
-        e.boton,
-        { backgroundColor: pressed && tipo === "primario" ? color.rojoPresionado : fondo, minHeight: chico ? tactil : 52 },
-        tipo === "contorno" && { borderWidth: 1, borderColor: color.gris2 },
-        pressed && tipo !== "primario" && { opacity: 0.75 },
-        inactivo && { opacity: 0.45 },
-        style,
-      ]}
+      style={[e.boton, { backgroundColor: fondo, minHeight: chico ? tactil : 52 }, tipo === "contorno" && { borderWidth: 1, borderColor: color.gris2 }, style]}
+      estiloPresionado={tipo === "primario" ? { backgroundColor: color.rojoPresionado } : { opacity: 0.75 }}
     >
       {cargando ? <ActivityIndicator color={tono} /> : icono ? <Icono nombre={icono} tam={22} claro={tipo === "primario" || tipo === "negro"} /> : null}
       <Texto v="boton" tono={tono} numberOfLines={1} style={{ flexShrink: 1 }}>
         {titulo}
       </Texto>
-    </Pressable>
+    </Tocable>
   );
 }
 
@@ -136,7 +131,9 @@ export function Cantidad({ valor, alCambiar, alQuitar, min = 1, compacto }: { va
         <Icono nombre={valor <= min && alQuitar ? "nav-papelera" : "nav-menos"} tam={18} />
       </Pressable>
       <View style={e.cantidadValor}>
-        <Texto v="numero">{valor}</Texto>
+        <Latido cuando={valor}>
+          <Texto v="numero">{valor}</Texto>
+        </Latido>
       </View>
       <Pressable onPress={() => valor < 9999 && alCambiar(valor + 1)} style={[e.cantidadBoton, { width: lado }]} hitSlop={4} accessibilityLabel="Agregar una unidad">
         <Svg width={16} height={16} viewBox="0 0 16 16">
@@ -216,7 +213,7 @@ export function FilaDato({ etiqueta, valor, fuerte, tono }: { etiqueta: string; 
 export function Aviso({ titulo, texto, tono = "rojo", icono, children }: { titulo: string; texto?: string; tono?: "rojo" | "negro" | "gris" | "verde"; icono?: NombreIcono; children?: ReactNode }) {
   const p = { rojo: { fondo: color.rojoSuave, borde: color.rojo, t: color.rojo, cuerpo: color.gris4 }, negro: { fondo: color.negro, borde: color.rojo, t: color.blanco, cuerpo: "#D0D0D0" }, gris: { fondo: color.gris1, borde: color.negro, t: color.tinta, cuerpo: color.gris4 }, verde: { fondo: color.exitoSuave, borde: color.exito, t: color.exito, cuerpo: color.gris4 } }[tono];
   return (
-    <View style={[e.aviso, { backgroundColor: p.fondo, borderLeftColor: p.borde }]} accessibilityRole="alert">
+    <Entrada style={[e.aviso, { backgroundColor: p.fondo, borderLeftColor: p.borde }]}>
       {icono && <Icono nombre={icono} tam={28} claro={tono === "negro"} />}
       <View style={{ flex: 1, gap: 4 }}>
         <Texto v="fuerte" tono={p.t}>
@@ -229,7 +226,7 @@ export function Aviso({ titulo, texto, tono = "rojo", icono, children }: { titul
         ) : null}
         {children}
       </View>
-    </View>
+    </Entrada>
   );
 }
 
@@ -303,18 +300,26 @@ export function Filtro({ texto, activo, alTocar }: { texto: string; activo: bool
 export function Vacio({ icono, titulo, texto, children, tono = "gris" }: { icono: NombreIcono; titulo: string; texto?: string; children?: ReactNode; tono?: "gris" | "rojo" }) {
   return (
     <View style={e.vacio}>
-      <View style={[e.vacioIcono, { backgroundColor: tono === "rojo" ? color.rojoSuave : color.gris1 }]}>
-        <Icono nombre={icono} tam={36} />
-      </View>
-      <Texto v="titulo" style={{ textAlign: "center" }}>
-        {titulo}
-      </Texto>
-      {texto ? (
-        <Texto v="chico" tono={color.gris4} style={{ textAlign: "center", maxWidth: 300 }}>
-          {texto}
+      <Entrada desde={0} style={{ alignItems: "center", gap: esp.s }}>
+        <Latido cuando={icono} style={[e.vacioIcono, { backgroundColor: tono === "rojo" ? color.rojoSuave : color.gris1 }]}>
+          <Icono nombre={icono} tam={40} />
+        </Latido>
+      </Entrada>
+      <Entrada orden={1} style={{ alignItems: "center", gap: esp.s }}>
+        <Texto v="titulo" style={{ textAlign: "center" }}>
+          {titulo}
         </Texto>
+        {texto ? (
+          <Texto v="cuerpo" tono={color.gris4} style={{ textAlign: "center", maxWidth: 300 }}>
+            {texto}
+          </Texto>
+        ) : null}
+      </Entrada>
+      {children ? (
+        <Entrada orden={2} style={{ gap: esp.s, alignSelf: "stretch", marginTop: esp.m }}>
+          {children}
+        </Entrada>
       ) : null}
-      {children ? <View style={{ gap: esp.s, alignSelf: "stretch", marginTop: esp.s }}>{children}</View> : null}
     </View>
   );
 }
@@ -322,21 +327,21 @@ export function Vacio({ icono, titulo, texto, children, tono = "gris" }: { icono
 export function Cargando({ texto = "Cargando…" }: { texto?: string }) {
   return (
     <View style={{ padding: esp.m, gap: esp.m }} accessibilityRole="progressbar" accessibilityLabel={texto}>
-      <View style={{ alignItems: "center", paddingVertical: esp.s }}>
-        <LineasVelocidad ancho={72} />
+      <View style={{ alignItems: "center", paddingVertical: esp.s, gap: esp.s }}>
+        <LineasCarga ancho={72} />
+        <Texto v="chico" tono={color.gris4} style={{ fontFamily: fuente.semi }}>
+          {texto}
+        </Texto>
       </View>
       {[0, 1, 2].map((i) => (
         <View key={i} style={{ flexDirection: "row", gap: esp.m }}>
-          <View style={{ width: 56, height: 56, backgroundColor: color.gris1, borderRadius: radio }} />
+          <Hueso style={{ width: 56, height: 56, borderRadius: radio }} />
           <View style={{ flex: 1, gap: 8, justifyContent: "center" }}>
-            <View style={{ height: 12, backgroundColor: color.gris1, width: "80%" }} />
-            <View style={{ height: 10, backgroundColor: color.gris1, width: "50%" }} />
+            <Hueso style={{ height: 12, width: "80%" }} />
+            <Hueso style={{ height: 10, width: "50%" }} />
           </View>
         </View>
       ))}
-      <Texto v="titulo" style={{ textAlign: "center" }}>
-        {texto}
-      </Texto>
     </View>
   );
 }
@@ -365,6 +370,6 @@ const e = StyleSheet.create({
   radio: { width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: color.gris2, backgroundColor: color.blanco },
   casilla: { width: 22, height: 22, borderWidth: 1.5, borderColor: color.gris3, alignItems: "center", justifyContent: "center", backgroundColor: color.blanco },
   filtro: { minHeight: tactil, paddingHorizontal: 14, justifyContent: "center", borderWidth: 1, borderColor: color.gris2, borderRadius: radio, backgroundColor: color.blanco },
-  vacio: { alignItems: "center", gap: esp.s, paddingVertical: esp.xl, paddingHorizontal: esp.l },
-  vacioIcono: { width: 72, height: 72, borderRadius: 36, alignItems: "center", justifyContent: "center", marginBottom: esp.s },
+  vacio: { alignItems: "center", gap: esp.m, paddingTop: 56, paddingBottom: esp.xl, paddingHorizontal: esp.l },
+  vacioIcono: { width: 88, height: 88, borderRadius: radio, alignItems: "center", justifyContent: "center" },
 });

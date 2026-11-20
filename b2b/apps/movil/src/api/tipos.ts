@@ -229,4 +229,5 @@ export interface Api {
   marcarLeidas(): Promise<void>;
   preguntasAsistente(): Promise<PreguntaAsistente[]>;
   responderAsistente(id: string): Promise<RespuestaAsistente>;
+  preguntarAsistente(texto: string): Promise<RespuestaAsistente>;
 }
