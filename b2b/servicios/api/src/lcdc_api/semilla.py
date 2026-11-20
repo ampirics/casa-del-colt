@@ -8,14 +8,14 @@ import sys
 from datetime import date, timedelta
 from decimal import Decimal
 
-from sqlalchemy import delete, select
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lcdc_api import catalogo
 from lcdc_api.auth import hash_clave
 from lcdc_api.config import get_settings
 from lcdc_api.db import sesiones
-from lcdc_api.modelos import Existencia, Factura, LineaCarrito, Pieza, Regla, Tienda, Usuario
+from lcdc_api.modelos import Base, Existencia, Factura, Pieza, Regla, SapEstado, Tienda, Usuario
 
 ON_OFF = ["on", "off"]
 # Sección 8 del documento 360. Por defecto, lo que dijo Luis.
@@ -90,8 +90,10 @@ async def sembrar(db: AsyncSession, reiniciar: bool = False) -> bool:
     if await db.scalar(select(Tienda.id).limit(1)):
         if not reiniciar:
             return False
-        for tabla in (LineaCarrito, Factura, Usuario, Tienda, Existencia, Pieza, Regla):
-            await db.execute(delete(tabla))
+        # Vacía todo, también el SAP simulado, y reinicia los números de pedido y de orden.
+        tablas = ", ".join(t.name for t in Base.metadata.sorted_tables)
+        await db.execute(text(f"TRUNCATE {tablas} RESTART IDENTITY CASCADE"))
+        db.expunge_all()  # lo cargado antes (p. ej. el usuario de la sesión) ya no existe
 
     s = get_settings()
     tiendas = [Tienda(**{k: Decimal(str(v)) if k in ("limite", "usado") else v for k, v in t.items()})
@@ -114,6 +116,7 @@ async def sembrar(db: AsyncSession, reiniciar: bool = False) -> bool:
     db.add_all(facturas(tiendas, date.today()))
     db.add_all(Regla(clave=c, nombre=n, descripcion=d, opciones=o, valor=v, dias=di)
                for c, n, d, o, v, di in REGLAS)
+    db.add(SapEstado(id=1, en_linea=True))
     await db.commit()
     return True
 

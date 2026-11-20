@@ -13,7 +13,9 @@ from openapi_core.testing import MockRequest, MockResponse
 BASE = "lcdc_b2b_prueba"
 os.environ["DATABASE_URL"] = f"postgresql+asyncpg://lcdc:lcdc_demo@localhost:4170/{BASE}"
 os.environ.pop("MOCK_URL", None)
+os.environ["COLA_ACTIVA"] = "false"  # las pruebas corren la cola a mano
 
+from lcdc_api import adaptadores, sap_simulado  # noqa: E402
 from lcdc_api.db import sesiones  # noqa: E402
 from lcdc_api.main import app  # noqa: E402
 from lcdc_api.modelos import Base  # noqa: E402
@@ -37,6 +39,13 @@ async def base():
         await c.run_sync(Base.metadata.create_all)
     yield
     await engine.dispose()
+
+
+@pytest.fixture(autouse=True)
+def sap(monkeypatch):
+    """El adaptador habla con el SAP simulado en proceso, sin red."""
+    monkeypatch.setattr(adaptadores, "cliente_sap", lambda: httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=sap_simulado.app), base_url="http://sap"))
 
 
 @pytest.fixture(autouse=True)

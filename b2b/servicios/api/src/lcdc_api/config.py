@@ -16,6 +16,10 @@ class Settings(BaseSettings):
     CATALOGO_PATH: Path = _B2B.parent / "frontend/assets/colt/productos.json"
     DATOS_DIR: Path = _B2B / "datos"
     FOTOS_URL: str = "http://localhost:4180"
+    ADAPTADOR_SAP: str = "simulado"
+    SAP_URL: str = "http://localhost:4140"
+    # La API reintenta la cola de SAP en segundo plano. Las pruebas la apagan y la corren a mano.
+    COLA_ACTIVA: bool = True
     # Servidor falso del contrato: responde las rutas que la API real aún no tiene.
     MOCK_URL: str | None = None
     # Solo para firmar tokens de la demo; no protege nada real.

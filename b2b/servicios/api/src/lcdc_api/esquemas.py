@@ -1,6 +1,6 @@
 """Formas de respuesta. Copiadas de paquetes/contrato/openapi.yaml; las pruebas validan contra ese archivo."""
 
-from datetime import date
+from datetime import date, datetime
 from typing import Literal
 
 from pydantic import BaseModel
@@ -80,6 +80,32 @@ class LineaValidada(BaseModel):
     cantidad: int
     resultado: Literal["encontrado", "sin_existencia", "no_existe"]
     pieza: PiezaResumen | None = None
+
+
+EstadoPedido = Literal["recibido", "en_espera_de_credito", "aprobado", "en_preparacion", "despachado",
+                       "entregado", "rechazado"]
+Canal = Literal["app", "web", "whatsapp"]
+
+
+class EventoPedido(BaseModel):
+    estado: EstadoPedido
+    fecha: datetime
+
+
+class Pedido(BaseModel):
+    id: str
+    tienda: str
+    canal: Canal
+    estado: EstadoPedido
+    recibido: datetime
+    fuera_de_horario: bool
+    almacen: str
+    lineas: list[LineaCarrito]
+    total: float
+    orden_sap: str | None
+    en_cola: bool
+    factura: str | None
+    historial: list[EventoPedido]
 
 
 class Credito(BaseModel):

@@ -1,16 +1,38 @@
+import asyncio
+import contextlib
+from contextlib import asynccontextmanager
+
 import httpx
 from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from lcdc_api.config import get_settings
-from lcdc_api.rutas import bo, carrito, catalogo, cuenta, sesion
+from lcdc_api.pedidos import ErrorPedido, trabajar
+from lcdc_api.rutas import bo, carrito, catalogo, cuenta, demo, pedidos, sesion
 
-app = FastAPI(title="LCDC Autopartes B2B", version="0.1.0")
+
+@asynccontextmanager
+async def vida(_: FastAPI):
+    tarea = asyncio.create_task(trabajar()) if get_settings().COLA_ACTIVA else None
+    yield
+    if tarea:
+        tarea.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await tarea
+
+
+app = FastAPI(title="LCDC Autopartes B2B", version="0.1.0", lifespan=vida)
 # Demo local: web, backoffice, consola y la app de Expo llaman desde otros puertos.
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 
-for r in (sesion, catalogo, carrito, cuenta, bo):
+for r in (sesion, catalogo, carrito, pedidos, cuenta, bo, demo):
     app.include_router(r.router)
+
+
+@app.exception_handler(ErrorPedido)
+async def error_de_pedido(_: Request, e: ErrorPedido):
+    return JSONResponse({"detail": e.mensaje}, status_code=e.status)
 
 
 @app.get("/salud", include_in_schema=False)

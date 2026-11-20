@@ -24,7 +24,10 @@ Las rutas que la API todavía no tiene las pasa al servidor falso del contrato (
 | `POST /v1/pedidos/rapido/validar` | Real |
 | `GET /v1/cuenta/credito`, `GET /v1/cuenta/facturas` | Real |
 | `GET /v1/bo/reglas`, `PUT /v1/bo/reglas/{clave}` | Real |
-| Pedidos, pagos, devoluciones, asistente, dashboard, bandeja del backoffice, demanda no atendida, consola de la demo | Servidor falso |
+| `GET` y `POST /v1/pedidos`, `GET /v1/pedidos/{id}` | Real |
+| `GET /v1/bo/pedidos`, `POST /v1/bo/pedidos/{id}/estado` | Real |
+| `POST /v1/demo/acciones` | Real: `tumbar_sap`, `restaurar_sap`, `pedido_nocturno`, `reiniciar_datos`. Las demás responden `ok: false` |
+| Pagos, devoluciones, asistente, dashboard, demanda no atendida | Servidor falso |
 
 ### Sesión
 
@@ -34,6 +37,32 @@ Las rutas que la API todavía no tiene las pasa al servidor falso del contrato (
 - Carrito y pedido rápido: dueño y comprador de la tienda.
 - Crédito y facturas: solo el dueño.
 - Reglas: las ve el personal del Colt; las cambian gerencia y el administrador de Ampirics.
+- Pedidos: la tienda ve los suyos; el Colt ve todos. Aprobar o rechazar por crédito: crédito y gerencia. Rechazar uno recibido: también ventas. Preparar, despachar y entregar: almacén y gerencia. El administrador de Ampirics puede todo.
+- Consola de la demo: solo el administrador de Ampirics.
+
+### Pedidos y SAP
+
+`POST /v1/pedidos` convierte el carrito en pedido y lo vacía.
+
+- Tienda con crédito: si tiene facturas de más de 60 días (regla `bloqueo_por_atraso`) responde 423. Si el total pasa del disponible, queda `en_espera_de_credito` (o 409 con la regla `pedido_sobre_limite` en `bloquear`) y no va a SAP hasta que crédito lo apruebe.
+- Tienda sin crédito (KyP): no se revisa crédito. El pago antes del despacho llega con los pagos.
+- Usado = facturas con saldo + pedidos abiertos sin facturar. El que espera aprobación no cuenta.
+- La existencia se descuenta al pedir, primero de la Duarte, y vuelve si se rechaza.
+- Fuera de horario: domingo, o antes de las 8:00 o desde las 18:00 (hora de Santo Domingo).
+
+Cada pedido aprobado entra a la cola de SAP y se intenta enseguida. Si SAP no responde, el pedido queda `recibido` con `en_cola: true`, y la API lo reintenta en segundo plano cada vez más espaciado (hasta un minuto). Cuando SAP lo acepta, el pedido pasa a `aprobado` con su `orden_sap`. Cada intento queda en la bitácora de integración (tabla `integracion_eventos`). El pedido se manda con su id en `NumAtCard`, así un reintento nunca duplica la orden.
+
+### SAP simulado (`lcdc_api.sap_simulado`, puerto 4140)
+
+Recibe órdenes de venta con los nombres de campo de la Service Layer de SAP B1.
+
+| Ruta | Qué hace |
+|---|---|
+| `POST /b1s/v1/Orders` | Crea la orden de venta. 503 si está apagado; si el `NumAtCard` ya existe, devuelve la misma |
+| `GET /b1s/v1/Orders` | Órdenes recibidas |
+| `GET` y `PUT /estado` | `{"en_linea": true}` o `false` |
+
+Las 8 pantallas SIM-SAP todavía no están hechas.
 
 ### Datos
 

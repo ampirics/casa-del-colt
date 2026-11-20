@@ -7,12 +7,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from lcdc_api import esquemas
 from lcdc_api.auth import Db, UsuarioTienda
+from lcdc_api.credito import disponible
 from lcdc_api.modelos import LineaCarrito, Regla, Tienda, Usuario
+from lcdc_api.pedidos import impuestos
 from lcdc_api.piezas import por_codigo, resumen
 
 router = APIRouter(prefix="/v1", tags=["carrito"])
-ITBIS = Decimal("0.18")
-CENTAVO = Decimal("0.01")
 
 
 class Cantidad(BaseModel):
@@ -39,11 +39,10 @@ async def armar(db: AsyncSession, u: Usuario) -> esquemas.Carrito:
         subtotal += monto
         lineas.append(esquemas.LineaCarrito(pieza=resumen(p, stock), cantidad=f.cantidad,
                                             subtotal=monto, por_confirmar=f.cantidad > stock))
-    itbis = (subtotal * ITBIS).quantize(CENTAVO)
-    total = subtotal + itbis
+    itbis, total = impuestos(subtotal)
     t = await db.get(Tienda, u.tienda_id)
     # Una tienda sin plazo paga antes del despacho: no tiene crédito que pasar.
-    pasa = max(Decimal(0), total - (t.limite - t.usado)) if t.plazo_dias else Decimal(0)
+    pasa = max(Decimal(0), total - await disponible(db, t)) if t.plazo_dias else Decimal(0)
     return esquemas.Carrito(lineas=lineas, subtotal=subtotal, itbis=itbis, total=total,
                             pasa_del_disponible_por=pasa)
 

@@ -6,6 +6,7 @@ from sqlalchemy import select
 
 from lcdc_api import esquemas
 from lcdc_api.auth import Db, DuenoTienda
+from lcdc_api.credito import bloqueada, usado
 from lcdc_api.modelos import Factura, Tienda
 
 router = APIRouter(prefix="/v1/cuenta", tags=["cuenta"])
@@ -30,8 +31,9 @@ async def facturas_de(db, tienda_id: str) -> list[esquemas.Factura]:
 async def credito(u: DuenoTienda, db: Db):
     t = await db.get(Tienda, u.tienda_id)
     vencidas = sum(f.estado == "vencida" for f in await facturas_de(db, t.id))
-    return esquemas.Credito(limite=t.limite, usado=t.usado, disponible=t.limite - t.usado,
-                            plazo_dias=t.plazo_dias, bloqueada=t.bloqueada,
+    en_uso = await usado(db, t)
+    return esquemas.Credito(limite=t.limite, usado=en_uso, disponible=t.limite - en_uso,
+                            plazo_dias=t.plazo_dias, bloqueada=await bloqueada(db, t),
                             facturas_vencidas=vencidas)
 
 
