@@ -16,6 +16,8 @@ class Settings(BaseSettings):
     CATALOGO_PATH: Path = _B2B.parent / "frontend/assets/colt/productos.json"
     DATOS_DIR: Path = _B2B / "datos"
     FOTOS_URL: str = "http://localhost:4180"
+    # Para revisar desde adentro de Docker que el servicio de fotos responde (mapa del entorno).
+    FOTOS_URL_INTERNA: str | None = None
     ADAPTADOR_SAP: str = "simulado"
     SAP_URL: str = "http://localhost:4140"
     # Dirección pública de la API, para los enlaces de los PDF.

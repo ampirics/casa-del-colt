@@ -8,6 +8,7 @@ services:
       CATALOGO_PATH: /catalogo/productos.json
       DATOS_DIR: /datos
       FOTOS_URL: http://localhost:4180
+      FOTOS_URL_INTERNA: http://fotos
       MOCK_URL: http://api-falsa:4100
       ADAPTADOR_SAP: ${ADAPTADOR_SAP:-simulado}
       SAP_URL: http://sap:4140

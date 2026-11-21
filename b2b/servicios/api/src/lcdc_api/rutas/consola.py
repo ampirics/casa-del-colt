@@ -110,7 +110,7 @@ async def entorno(_: Admin, db: Db):
         await servicio("consola", "Consola y WhatsApp simulado", "Puerto 4130", s.CONSOLA_URL),
         await servicio("azul", "Azul simulado", "Puerto 4150", f"{s.AZUL_URL}/salud"),
         await servicio("correo", "Correo simulado", "Puerto 4160", s.MAILPIT_URL),
-        await servicio("fotos", "Fotos del catálogo", "Puerto 4180", s.FOTOS_URL),
+        await servicio("fotos", "Fotos del catálogo", "Puerto 4180", s.FOTOS_URL_INTERNA or s.FOTOS_URL),
     ]
     return esquemas.Entorno(colt=colt, ampirics=ampirics)
 
