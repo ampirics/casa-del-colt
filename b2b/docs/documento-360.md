@@ -241,7 +241,7 @@ Roylin, Emmanuel y Yahinniel prueban además la app móvil.
 
 1. **Un repositorio, una carpeta por dueño.** Cada cambio lo aprueba el dueño de la carpeta.
 2. **Contrato primero.** El primer día se acuerda el archivo con los endpoints de la API: catálogo, carrito, pedidos, crédito, facturas y pagos. Los frontends trabajan contra un servidor falso generado de ese archivo y nadie espera a que la API esté lista.
-3. **Los mismos datos de prueba para todos.** Salen del catálogo real: las 4 tiendas del piloto, pedidos de ejemplo y las 7 cuentas.
+3. **Los mismos datos de prueba para todos.** Salen del catálogo real: las 4 tiendas del piloto, pedidos de ejemplo y las cuentas de prueba (una por rol y un dueño por tienda).
 4. **Una rama por persona y cambios por PR.** El contrato solo se cambia con aviso a los cuatro.
 5. **Un comando levanta todo:** API, base de datos y simuladores.
 6. **Prueba conjunta semanal** del flujo completo: pedido en la app, entra al SAP simulado, se aprueba en el backoffice y se despacha.
@@ -269,12 +269,12 @@ Toda la demo corre en una sola máquina. Un comando, `docker compose up` desde l
 
 | Servicio | Dirección | Dueño | Estado |
 |---|---|---|---|
-| API | localhost:4100 | Emmanuel | Servidor falso generado del contrato, hasta que exista la real |
+| API | localhost:4100 | Emmanuel | Funciona |
 | Portal web | localhost:4110 | Roylin | Por construir |
 | Backoffice | localhost:4120 | Yahinniel | Por construir |
 | Consola de la demo y WhatsApp simulado | localhost:4130 | Yahinniel | Por construir |
-| Simulador de SAP | localhost:4140 | Emmanuel | Por construir |
-| Simulador de Azul | localhost:4150 | Emmanuel | Por construir |
+| Simulador de SAP | localhost:4140 | Emmanuel | Funciona |
+| Simulador de Azul | localhost:4150 | Emmanuel | Funciona |
 | Correo simulado | localhost:4160 | Emmanuel | Funciona |
 | Base de datos | localhost:4170 | Emmanuel | Funciona |
 | Fotos del catálogo | localhost:4180 | Emmanuel | Funciona |
