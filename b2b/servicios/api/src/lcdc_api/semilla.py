@@ -63,6 +63,9 @@ async def sembrar(db: AsyncSession, reiniciar: bool = False) -> bool:
 
     s = get_settings()
     reloj.reiniciar()
+    from lcdc_api.pedidos import HORARIO_INICIAL, fijar_horario
+
+    fijar_horario(HORARIO_INICIAL)
     leer = lambda nombre: json.loads((s.DATOS_DIR / nombre).read_text(encoding="utf-8"))  # noqa: E731
     db.add_all(Vendedor(**v) for v in leer("vendedores.json"))
     await db.flush()  # sin relaciones declaradas, el ORM no ordena los inserts por la llave foránea

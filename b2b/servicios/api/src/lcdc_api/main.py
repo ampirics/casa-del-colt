@@ -10,7 +10,7 @@ from fastapi.responses import JSONResponse
 from lcdc_api import reloj
 from lcdc_api.config import get_settings
 from lcdc_api.db import sesiones
-from lcdc_api.pedidos import ErrorPedido, trabajar
+from lcdc_api.pedidos import HORARIO_INICIAL, ErrorPedido, fijar_horario, trabajar
 from lcdc_api.rutas import (
     asistente,
     bo,
@@ -36,6 +36,7 @@ from lcdc_api.rutas import (
 async def vida(_: FastAPI):
     async with sesiones()() as db:
         await reloj.cargar(db)
+        fijar_horario((await reloj.estado(db)).horario or HORARIO_INICIAL)
         await db.commit()
     tarea = asyncio.create_task(trabajar()) if get_settings().COLA_ACTIVA else None
     yield

@@ -2,6 +2,7 @@
 
 from datetime import timedelta
 from decimal import Decimal
+from typing import Literal
 
 from fastapi import APIRouter, HTTPException
 from sqlalchemy import func, select
@@ -9,6 +10,7 @@ from sqlalchemy import func, select
 from lcdc_api import adaptadores, esquemas, pedidos, reloj
 from lcdc_api.auth import Db, UsuarioLcdc
 from lcdc_api.credito import usado
+from lcdc_api.exportar import csv_respuesta
 from lcdc_api.modelos import (
     TZ,
     ColaSap,
@@ -110,7 +112,7 @@ async def aprobaciones(_: UsuarioLcdc, db: Db):
 
 
 @router.get("/sap/bitacora", response_model=esquemas.Bitacora)
-async def bitacora(_: UsuarioLcdc, db: Db, pedido: str | None = None):
+async def bitacora(_: UsuarioLcdc, db: Db, pedido: str | None = None, formato: Literal["json", "csv"] = "json"):
     inicio = reloj.ahora().replace(hour=0, minute=0, second=0, microsecond=0)
     stmt = select(IntegracionEvento, Pedido).join(Pedido, Pedido.numero == IntegracionEvento.pedido)
     if pedido:
@@ -120,6 +122,10 @@ async def bitacora(_: UsuarioLcdc, db: Db, pedido: str | None = None):
     tiempos = [(e.fecha - p.recibido).total_seconds() for e, p in hoy if e.resultado == "ok"]
     intentos = dict((await db.execute(select(IntegracionEvento.pedido, func.count())
                                       .group_by(IntegracionEvento.pedido))).all())
+    if formato == "csv":
+        return csv_respuesta("bitacora-sap", ["Hora", "Pedido", "Resultado", "Documento", "Detalle"],
+                             [[e.fecha.astimezone(TZ).strftime("%d/%m/%Y %H:%M:%S"), p.id, e.resultado,
+                               p.orden_sap if e.resultado == "ok" else "", e.detalle] for e, p in filas])
     return esquemas.Bitacora(
         enviados_hoy=sum(e.resultado == "ok" for e, _ in hoy), errores_hoy=sum(e.resultado == "error" for e, _ in hoy),
         en_cola=await db.scalar(select(func.count()).select_from(ColaSap)),

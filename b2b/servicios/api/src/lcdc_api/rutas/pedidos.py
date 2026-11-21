@@ -6,6 +6,7 @@ from sqlalchemy import delete, func, select
 
 from lcdc_api import esquemas, pedidos
 from lcdc_api.auth import LCDC, TIENDA, Db, UsuarioLcdc, UsuarioTienda, con_rol
+from lcdc_api.exportar import csv_respuesta
 from lcdc_api.modelos import LineaCarrito, Pedido, PedidoLinea, Usuario
 
 router = APIRouter(prefix="/v1", tags=["pedidos"])
@@ -19,9 +20,15 @@ class NuevoPedido(BaseModel):
     orden_compra: str | None = Field(default=None, max_length=40)
 
 
+class LineaAprobada(BaseModel):
+    codigo: str
+    cantidad: int = Field(ge=0)
+
+
 class CambioEstado(BaseModel):
     estado: esquemas.EstadoPedido
     motivo: str | None = None
+    lineas: list[LineaAprobada] | None = None  # aprobar en parte: lo que sí se aprueba de cada línea
 
 
 async def _uno(db: Db, id: str) -> Pedido:
@@ -66,8 +73,9 @@ async def detalle(id: str, db: Db, u: Annotated[Usuario, Depends(con_rol(*TIENDA
 async def bandeja(_: UsuarioLcdc, db: Db, response: Response, canal: esquemas.Canal | None = None,
                   estado: esquemas.EstadoPedido | None = None, fuera_de_horario: bool | None = None,
                   tienda: str | None = None, por_confirmar: bool | None = None,
-                  pagina: Annotated[int, Query(ge=1)] = 1, por_pagina: Annotated[int, Query(ge=1, le=200)] = 50):
-    """El total sin paginar va en el encabezado X-Total."""
+                  pagina: Annotated[int, Query(ge=1)] = 1, por_pagina: Annotated[int, Query(ge=1, le=200)] = 50,
+                  formato: Literal["json", "csv"] = "json"):
+    """El total sin paginar va en el encabezado X-Total. Con formato=csv, todo sin paginar, para Excel."""
     stmt = select(Pedido).order_by(Pedido.recibido.desc())
     if tienda:
         stmt = stmt.where(Pedido.tienda_id == tienda)
@@ -80,6 +88,13 @@ async def bandeja(_: UsuarioLcdc, db: Db, response: Response, canal: esquemas.Ca
         stmt = stmt.where(Pedido.estado == estado)
     if fuera_de_horario is not None:
         stmt = stmt.where(Pedido.fuera_de_horario == fuera_de_horario)
+    if formato == "csv":
+        todos = await pedidos.a_esquemas(db, list(await db.scalars(stmt)))
+        return csv_respuesta("pedidos", ["Pedido", "Recibido", "Tienda", "Canal", "Estado", "Fuera de horario",
+                                         "Líneas", "Total", "SAP", "Factura"],
+                             [[p.id, p.recibido.strftime("%d/%m/%Y %H:%M"), p.tienda, p.canal, p.estado,
+                               "sí" if p.fuera_de_horario else "no", len(p.lineas), f"{p.total:.2f}", p.sap_estado,
+                               p.factura] for p in todos])
     response.headers["X-Total"] = str(await db.scalar(select(func.count()).select_from(stmt.subquery())))
     pagina_stmt = stmt.offset((pagina - 1) * por_pagina).limit(por_pagina)
     return await pedidos.a_esquemas(db, list(await db.scalars(pagina_stmt)))
@@ -88,7 +103,8 @@ async def bandeja(_: UsuarioLcdc, db: Db, response: Response, canal: esquemas.Ca
 @router.post("/bo/pedidos/{id}/estado", response_model=esquemas.Pedido, tags=["backoffice"])
 async def cambiar_estado(id: str, datos: CambioEstado, u: UsuarioLcdc, db: Db):
     p = await _uno(db, id)
-    await pedidos.cambiar_estado(db, p, datos.estado, u.rol, datos.motivo)
+    cantidades = {x.codigo: x.cantidad for x in datos.lineas} if datos.lineas else None
+    await pedidos.cambiar_estado(db, p, datos.estado, u.rol, datos.motivo, cantidades)
     await db.commit()
     if datos.estado == "aprobado":
         await pedidos.procesar_cola(solo=p.numero)

@@ -57,6 +57,9 @@ class Usuario(Base):
     telefono: Mapped[str | None] = mapped_column(String(10))
     activo: Mapped[bool] = mapped_column(default=True, server_default="true")
     ultimo_acceso: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # "Olvidé mi contraseña": código de 6 dígitos que llega por WhatsApp o correo.
+    codigo_recuperacion: Mapped[str | None] = mapped_column(String(6))
+    recuperacion_vence: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class Pieza(Base):
@@ -93,6 +96,16 @@ class LineaCarrito(Base):
     cantidad: Mapped[int]
 
 
+class LineaGuardada(Base):
+    """"Guardar para después": piezas que la tienda sacó del carrito sin perderlas."""
+
+    __tablename__ = "carrito_guardados"
+
+    usuario: Mapped[str] = mapped_column(ForeignKey("usuarios.usuario"), primary_key=True)
+    codigo: Mapped[str] = mapped_column(ForeignKey("piezas.codigo"), primary_key=True)
+    cantidad: Mapped[int]
+
+
 class Factura(Base):
     __tablename__ = "facturas"
 
@@ -121,6 +134,7 @@ class Pago(Base):
     creado: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     autorizacion: Mapped[str | None] = mapped_column(String(20))
     detalle: Mapped[str | None]
+    sap_doc: Mapped[str | None] = mapped_column(String(20))  # el pago recibido en SAP, cuando entra
 
     @property
     def id(self) -> str:
@@ -347,6 +361,47 @@ class DemoEstado(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     minutos: Mapped[int] = mapped_column(default=0)
     cola_pausada: Mapped[bool] = mapped_column(default=False)
+    # Horario de la tienda del Colt: días (0 = lunes) y horas en que se atiende.
+    horario: Mapped[dict] = mapped_column(JSON, default=lambda: {"dias": [0, 1, 2, 3, 4, 5], "abre": 8, "cierra": 18},
+                                          server_default='{"dias": [0, 1, 2, 3, 4, 5], "abre": 8, "cierra": 18}')
+
+
+class AzulTarjeta(Base):
+    """Tarjeta guardada en Azul para un cliente del comercio. Azul guarda la tarjeta; el comercio solo ve esto."""
+
+    __tablename__ = "azul_tarjetas"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)  # el token
+    cliente: Mapped[str] = mapped_column(String(40), index=True)
+    marca: Mapped[str] = mapped_column(String(20))
+    ultimos4: Mapped[str] = mapped_column(String(4))
+    vence: Mapped[str] = mapped_column(String(5))
+    titular: Mapped[str | None]
+    creada: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class SapPago(Base):
+    """Pago recibido en SAP, aplicado a facturas."""
+
+    __tablename__ = "sap_pagos"
+
+    doc_num: Mapped[int] = mapped_column(Identity(start=70100), primary_key=True)
+    referencia: Mapped[str] = mapped_column(String(30), unique=True)  # el id del pago de la plataforma
+    card_code: Mapped[str] = mapped_column(String(40))
+    fecha: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    metodo: Mapped[str] = mapped_column(String(20))
+    total: Mapped[Decimal] = mapped_column(Dinero)
+    facturas: Mapped[list[dict]] = mapped_column(JSON)
+
+
+class SapVentaCalle(Base):
+    """Ventas de los vendedores fuera de la plataforma (en la calle). Las trae SAP; en la demo, con semilla fija."""
+
+    __tablename__ = "sap_ventas_calle"
+
+    vendedor: Mapped[str] = mapped_column(String(10), primary_key=True)
+    mes: Mapped[str] = mapped_column(String(7), primary_key=True)
+    monto: Mapped[Decimal] = mapped_column(Dinero)
 
 
 class AzulSesion(Base):
@@ -357,6 +412,9 @@ class AzulSesion(Base):
     pago: Mapped[str] = mapped_column(String(20), primary_key=True)
     monto: Mapped[Decimal] = mapped_column(Dinero)
     descripcion: Mapped[str]
+    cliente: Mapped[str | None] = mapped_column(String(40))  # para ofrecer sus tarjetas guardadas
+    # Marca, 4 últimos y vencimiento de una tarjeta que se guarda al aprobarse. Nunca el número completo.
+    por_guardar: Mapped[dict | None] = mapped_column(JSON)
     estado: Mapped[str] = mapped_column(String(20))  # pendiente, aprobada, rechazada
     ultimos4: Mapped[str | None] = mapped_column(String(4))
     autorizacion: Mapped[str | None] = mapped_column(String(20))

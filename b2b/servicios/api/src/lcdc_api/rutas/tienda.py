@@ -13,8 +13,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response, UploadFi
 from pydantic import BaseModel, Field
 from sqlalchemy import select, update
 
-from lcdc_api import demanda, esquemas, estado_de_cuenta, eventos, historial, pedidos, reloj
-from lcdc_api.auth import Db, DuenoTienda, UsuarioTienda, usuario_actual
+from lcdc_api import adaptadores, demanda, esquemas, estado_de_cuenta, eventos, historial, pedidos, registro, reloj
+from lcdc_api.auth import Db, DuenoTienda, UsuarioTienda, hash_clave, usuario_actual
 from lcdc_api.config import get_settings
 from lcdc_api.credito import bloqueada, disponible, usado
 from lcdc_api.modelos import (
@@ -23,6 +23,7 @@ from lcdc_api.modelos import (
     Devolucion,
     Factura,
     LineaCarrito,
+    LineaGuardada,
     Notificacion,
     Pago,
     Pedido,
@@ -159,6 +160,103 @@ async def repetir(id: str, u: UsuarioTienda, db: Db):
     return await armar(db, u)
 
 
+# --- Guardar para después ---------------------------------------------------------------------
+
+async def _guardados(db, u: Usuario) -> list[esquemas.Guardada]:
+    filas = list(await db.scalars(select(LineaGuardada).where(LineaGuardada.usuario == u.usuario)
+                                  .order_by(LineaGuardada.codigo)))
+    piezas = await por_codigo(db, [x.codigo for x in filas])
+    return [esquemas.Guardada(pieza=resumen(*piezas[x.codigo]), cantidad=x.cantidad) for x in filas]
+
+
+@router.get("/carrito/guardados", response_model=list[esquemas.Guardada], tags=["carrito"])
+async def guardados(u: UsuarioTienda, db: Db):
+    return await _guardados(db, u)
+
+
+@router.post("/carrito/lineas/{codigo}/guardar", response_model=esquemas.Carrito, tags=["carrito"])
+async def guardar(codigo: str, u: UsuarioTienda, db: Db):
+    """Saca la pieza del carrito y la deja en "guardado para después"."""
+    linea = await db.get(LineaCarrito, (u.usuario, codigo))
+    if linea is None:
+        raise HTTPException(404, "Esa pieza no está en el carrito")
+    guardada = await db.get(LineaGuardada, (u.usuario, codigo))
+    if guardada:
+        guardada.cantidad += linea.cantidad
+    else:
+        db.add(LineaGuardada(usuario=u.usuario, codigo=codigo, cantidad=linea.cantidad))
+    await db.delete(linea)
+    await db.commit()
+    return await armar(db, u)
+
+
+@router.post("/carrito/guardados/{codigo}/mover", response_model=esquemas.Carrito, tags=["carrito"])
+async def mover(codigo: str, u: UsuarioTienda, db: Db):
+    guardada = await db.get(LineaGuardada, (u.usuario, codigo))
+    if guardada is None:
+        raise HTTPException(404, "Esa pieza no está guardada")
+    await _sumar(db, u, [(codigo, guardada.cantidad)])
+    await db.delete(guardada)
+    await db.commit()
+    return await armar(db, u)
+
+
+@router.delete("/carrito/guardados/{codigo}", response_model=list[esquemas.Guardada], tags=["carrito"])
+async def olvidar(codigo: str, u: UsuarioTienda, db: Db):
+    guardada = await db.get(LineaGuardada, (u.usuario, codigo))
+    if guardada:
+        await db.delete(guardada)
+        await db.commit()
+    return await _guardados(db, u)
+
+
+# --- Usuarios de la tienda ----------------------------------------------------------------------
+
+class NuevoComprador(BaseModel):
+    nombre: str = Field(min_length=2)
+    telefono: str
+    correo: str | None = Field(default=None, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+@router.post("/tienda/usuarios", response_model=esquemas.UsuarioCorto, status_code=201)
+async def invitar(datos: NuevoComprador, u: DuenoTienda, db: Db):
+    """El dueño da acceso a un comprador de su tienda. Le llega por WhatsApp."""
+    telefono = registro.solo_digitos(datos.telefono)
+    if len(telefono) != 10:
+        raise HTTPException(422, "El WhatsApp tiene que tener 10 dígitos")
+    usuario = (datos.correo or f"{telefono}@{u.tienda_id}.demo").lower()
+    if await db.get(Usuario, usuario) or await db.scalar(select(Usuario).where(Usuario.telefono == telefono)):
+        raise HTTPException(409, "Ese usuario o ese WhatsApp ya tiene acceso")
+    nuevo = Usuario(usuario=usuario, clave_hash=hash_clave(registro._clave_demo()), rol="tienda-comprador",
+                    tienda_id=u.tienda_id, nombre=datos.nombre.strip(), telefono=telefono)
+    db.add(nuevo)
+    eventos.registrar(db, "registro", f"{u.nombre or u.usuario} dio acceso a {datos.nombre} (comprador); WhatsApp a "
+                                      f"{registro.telefono_oculto(telefono)}")
+    await db.commit()
+    return _usuario_corto(nuevo)
+
+
+class Activo(BaseModel):
+    activo: bool
+
+
+@router.patch("/tienda/usuarios/{usuario}", response_model=esquemas.UsuarioCorto)
+async def activar(usuario: str, datos: Activo, u: DuenoTienda, db: Db):
+    otro = await db.get(Usuario, usuario)
+    if otro is None or otro.tienda_id != u.tienda_id:
+        raise HTTPException(404, "No existe ese usuario en tu tienda")
+    if otro.rol == "tienda-dueno":
+        raise HTTPException(409, "El acceso del dueño lo cambia el Colt")
+    otro.activo = datos.activo
+    await db.commit()
+    return _usuario_corto(otro)
+
+
+def _usuario_corto(x: Usuario) -> esquemas.UsuarioCorto:
+    return esquemas.UsuarioCorto(usuario=x.usuario, nombre=x.nombre, rol=x.rol, telefono=x.telefono, activo=x.activo,
+                                 ultimo_acceso=x.ultimo_acceso.astimezone(TZ) if x.ultimo_acceso else None)
+
+
 # --- Notificaciones -----------------------------------------------------------------------------
 
 @router.get("/notificaciones", response_model=list[esquemas.NotificacionTienda])
@@ -257,6 +355,24 @@ async def estado_pdf(tienda: str, mes: str, db: Db, firma: str = ""):
 @router.get("/pagos/datos-transferencia", response_model=esquemas.DatosTransferencia, tags=["pagos"])
 async def datos_transferencia(_: UsuarioTienda):
     return esquemas.DatosTransferencia(**CUENTA_TRANSFERENCIAS)
+
+
+@router.get("/pagos/tarjetas", response_model=list[esquemas.TarjetaGuardada], tags=["pagos"])
+async def tarjetas(u: DuenoTienda):
+    """Tarjetas que la tienda guardó en Azul al pagar. La tarjeta vive en Azul; aquí solo la marca y los 4 últimos."""
+    try:
+        return await adaptadores.tarjetas_guardadas(u.tienda_id)
+    except adaptadores.PasarelaNoDisponible as e:
+        raise HTTPException(502, str(e)) from e
+
+
+@router.delete("/pagos/tarjetas/{token}", status_code=204, tags=["pagos"])
+async def borrar_tarjeta(token: str, u: DuenoTienda):
+    try:
+        if not await adaptadores.borrar_tarjeta(u.tienda_id, token):
+            raise HTTPException(404, "No existe esa tarjeta")
+    except adaptadores.PasarelaNoDisponible as e:
+        raise HTTPException(502, str(e)) from e
 
 
 @router.get("/pagos", response_model=list[esquemas.Pago], tags=["pagos"])

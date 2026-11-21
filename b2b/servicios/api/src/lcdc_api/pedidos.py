@@ -30,10 +30,20 @@ log = logging.getLogger(__name__)
 TZ = modelos.TZ
 ITBIS = Decimal("0.18")
 CENTAVO = Decimal("0.01")
-# shortcut: horario fijo de lunes a sábado; pasa a Configuración cuando exista la pantalla de horarios.
-ABRE, CIERRA = 8, 18
-ALMACEN_DESPACHO = "Duarte"
-VENDEDOR_DE_PLANTA = "1"  # regla "despacho": consolidado en la Duarte
+HORARIO_INICIAL = {"dias": [0, 1, 2, 3, 4, 5], "abre": 8, "cierra": 18}  # lunes a sábado, 8:00 a 18:00
+# El horario vigente. Lo cambia gerencia en Configuración (PUT /v1/bo/config/horario); la API lo carga al arrancar.
+_horario = dict(HORARIO_INICIAL)
+ALMACEN_DESPACHO = "Duarte"  # regla "despacho": consolidado en la Duarte
+VENDEDOR_DE_PLANTA = "1"
+
+
+def fijar_horario(horario: dict) -> None:
+    _horario.clear()
+    _horario.update(horario)
+
+
+def horario() -> dict:
+    return dict(_horario)
 
 
 class ErrorPedido(Exception):
@@ -48,7 +58,7 @@ def ahora() -> datetime:
 
 def es_fuera_de_horario(momento: datetime) -> bool:
     local = momento.astimezone(TZ)
-    return local.weekday() == 6 or not ABRE <= local.hour < CIERRA
+    return local.weekday() not in _horario["dias"] or not _horario["abre"] <= local.hour < _horario["cierra"]
 
 
 def impuestos(subtotal: Decimal) -> tuple[Decimal, Decimal]:
@@ -155,7 +165,31 @@ TRANSICIONES = {
 }
 
 
-async def cambiar_estado(db: AsyncSession, p: Pedido, nuevo: str, rol: str, motivo: str | None) -> None:
+async def _aprobar_en_parte(db: AsyncSession, p: Pedido, cantidades: dict[str, int]) -> None:
+    """Crédito aprueba solo una parte: baja cantidades (0 quita la línea), devuelve la existencia y recalcula."""
+    lineas = list(await db.scalars(select(PedidoLinea).where(PedidoLinea.pedido == p.numero)))
+    if desconocidas := set(cantidades) - {x.codigo for x in lineas}:
+        raise ErrorPedido(422, f"Esas piezas no están en el pedido: {', '.join(sorted(desconocidas))}")
+    subtotal = Decimal(0)
+    for linea in lineas:
+        nueva = cantidades.get(linea.codigo, linea.cantidad)
+        if not 0 <= nueva <= linea.cantidad:
+            raise ErrorPedido(422, f"{linea.codigo}: solo se puede aprobar entre 0 y {linea.cantidad}")
+        if nueva < linea.cantidad:
+            await _mover_existencia(db, linea.codigo, nueva - linea.cantidad)
+        if nueva == 0:
+            await db.delete(linea)
+        else:
+            linea.cantidad = nueva
+            subtotal += linea.precio * nueva
+    if subtotal == 0:
+        raise ErrorPedido(422, "Para no aprobar nada, recházalo")
+    p.subtotal = subtotal
+    p.itbis, p.total = impuestos(subtotal)
+
+
+async def cambiar_estado(db: AsyncSession, p: Pedido, nuevo: str, rol: str, motivo: str | None,
+                         cantidades: dict[str, int] | None = None) -> None:
     permitidos = dict(TRANSICIONES.get(p.estado, {}))
     if p.requiere_gerente and p.estado == "recibido":
         permitidos["aprobado"] = {"lcdc-gerencia", "ampirics-admin"}
@@ -175,7 +209,12 @@ async def cambiar_estado(db: AsyncSession, p: Pedido, nuevo: str, rol: str, moti
         for linea in await db.scalars(select(PedidoLinea).where(PedidoLinea.pedido == p.numero)):
             await _mover_existencia(db, linea.codigo, -linea.cantidad)
         await db.execute(delete(ColaSap).where(ColaSap.pedido == p.numero))
+    if cantidades and not (nuevo == "aprobado" and (p.estado == "en_espera_de_credito" or p.requiere_gerente)):
+        raise ErrorPedido(409, "Solo se aprueba en parte un pedido que espera aprobación")
     if (p.estado == "en_espera_de_credito" or p.requiere_gerente) and nuevo == "aprobado":
+        if cantidades:
+            await _aprobar_en_parte(db, p, cantidades)
+            motivo = motivo or f"Aprobado en parte · RD$ {p.total:,.2f}"
         p.requiere_gerente = False
         db.add(ColaSap(pedido=p.numero, siguiente=momento))
     tipo = "credito" if nuevo in ("aprobado", "rechazado") else "almacen"
@@ -314,9 +353,12 @@ async def reintentar_ya() -> int:
 
 
 async def trabajar() -> None:
+    from lcdc_api.pagos import enviar_pendientes
+
     while True:
         try:
             await procesar_cola()
+            await enviar_pendientes()
         except Exception:
             log.exception("Falló una vuelta de la cola de SAP")
         await asyncio.sleep(2)

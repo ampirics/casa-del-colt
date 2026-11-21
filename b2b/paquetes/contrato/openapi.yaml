@@ -437,10 +437,13 @@ paths:
         - { name: por_confirmar, in: query, description: Con líneas por confirmar, schema: { type: boolean } }
         - { name: pagina, in: query, schema: { type: integer, default: 1 } }
         - { name: por_pagina, in: query, schema: { type: integer, default: 50, maximum: 200 } }
+        - { name: formato, in: query, description: "csv: para abrir en Excel", schema: { type: string, enum: [json, csv], default: json } }
       responses:
         "200":
-          description: Lista. El total sin paginar va en el encabezado X-Total.
+          description: Lista. El total sin paginar va en el encabezado X-Total. Con formato=csv, todo sin paginar.
           content:
+            text/csv:
+              schema: { type: string }
             application/json:
               schema:
                 type: array
@@ -461,6 +464,11 @@ paths:
               properties:
                 estado: { $ref: "#/components/schemas/EstadoPedido" }
                 motivo: { type: string, nullable: true }
+                lineas:
+                  type: array
+                  nullable: true
+                  description: "Aprobar en parte: lo que sí se aprueba de cada línea (0 la quita). Solo al aprobar un pedido que espera aprobación."
+                  items: { type: object, properties: { codigo: { type: string }, cantidad: { type: integer, minimum: 0 } } }
       responses:
         "200":
           description: Pedido actualizado
@@ -473,10 +481,13 @@ paths:
       summary: Piezas pedidas que no hay o no se venden
       parameters:
         - { name: periodo, in: query, schema: { type: string, enum: [hoy, ayer, 7dias, 30dias], default: 30dias } }
+        - { name: formato, in: query, description: "csv: para abrir en Excel", schema: { type: string, enum: [json, csv], default: json } }
       responses:
         "200":
           description: Lista
           content:
+            text/csv:
+              schema: { type: string }
             application/json:
               schema:
                 type: array
@@ -707,10 +718,13 @@ paths:
       summary: Bitácora de integración con SAP (BO-14)
       parameters:
         - { name: pedido, in: query, schema: { type: string } }
+        - { name: formato, in: query, description: "csv: para abrir en Excel", schema: { type: string, enum: [json, csv], default: json } }
       responses:
         "200":
           description: Bitácora
           content:
+            text/csv:
+              schema: { type: string }
             application/json:
               schema: { $ref: "#/components/schemas/Bitacora" }
   /v1/bo/sap/cola/reintentar:
@@ -873,10 +887,13 @@ paths:
         - { name: vendedor, in: query, schema: { type: string } }
         - { name: tipo, in: query, schema: { type: string } }
         - { name: lista_precios, in: query, schema: { type: string } }
+        - { name: formato, in: query, description: "csv: para abrir en Excel", schema: { type: string, enum: [json, csv], default: json } }
       responses:
         "200":
           description: Lista
           content:
+            text/csv:
+              schema: { type: string }
             application/json:
               schema: { $ref: "#/components/schemas/Clientes" }
   /v1/bo/clientes/{id}:
@@ -1199,10 +1216,13 @@ paths:
       summary: Reportes (BO-11)
       parameters:
         - { name: periodo, in: query, schema: { type: string, enum: [mes, trimestre], default: mes } }
+        - { name: formato, in: query, description: "csv: para abrir en Excel", schema: { type: string, enum: [json, csv], default: json } }
       responses:
         "200":
-          description: Reportes
+          description: Reportes. Con formato=csv, los productos más vendidos.
           content:
+            text/csv:
+              schema: { type: string }
             application/json:
               schema: { $ref: "#/components/schemas/Reportes" }
   /v1/bo/catalogo/piezas:
@@ -1281,6 +1301,187 @@ paths:
                         id: { type: integer }
                         de: { type: string, enum: [cliente, bot] }
                         fecha: { type: string, format: date-time }
+  /v1/carrito/guardados:
+    get:
+      tags: [carrito]
+      summary: Piezas guardadas para después (MOV-11)
+      responses:
+        "200":
+          description: Lista
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/Guardada" } }
+  /v1/carrito/lineas/{codigo}/guardar:
+    post:
+      tags: [carrito]
+      summary: Sacar la pieza del carrito y guardarla para después
+      parameters:
+        - { name: codigo, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Carrito
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Carrito" }
+  /v1/carrito/guardados/{codigo}/mover:
+    post:
+      tags: [carrito]
+      summary: Volver a poner en el carrito una pieza guardada
+      parameters:
+        - { name: codigo, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Carrito
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Carrito" }
+  /v1/carrito/guardados/{codigo}:
+    delete:
+      tags: [carrito]
+      summary: Quitar una pieza guardada
+      parameters:
+        - { name: codigo, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Las que quedan
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/Guardada" } }
+  /v1/tienda/usuarios:
+    post:
+      tags: [cuenta]
+      summary: El dueño da acceso a un comprador de su tienda (MOV-21)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [nombre, telefono]
+              properties:
+                nombre: { type: string }
+                telefono: { type: string }
+                correo: { type: string, nullable: true }
+      responses:
+        "201":
+          description: Creado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UsuarioCorto" }
+  /v1/tienda/usuarios/{usuario}:
+    patch:
+      tags: [cuenta]
+      summary: Desactivar o volver a activar un comprador
+      parameters:
+        - { name: usuario, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [activo], properties: { activo: { type: boolean } } }
+      responses:
+        "200":
+          description: Usuario
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UsuarioCorto" }
+  /v1/sesion/recuperar:
+    post:
+      tags: [sesion]
+      security: []
+      summary: Olvidé mi contraseña. Manda un código; responde igual exista o no el usuario.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [usuario], properties: { usuario: { type: string, description: Correo o WhatsApp } } }
+      responses:
+        "200":
+          description: Enviado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Recuperacion" }
+  /v1/sesion/restablecer:
+    post:
+      tags: [sesion]
+      security: []
+      summary: Crear la clave nueva con el código. Devuelve la sesión.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [usuario, codigo, clave]
+              properties:
+                usuario: { type: string }
+                codigo: { type: string }
+                clave: { type: string, minLength: 8 }
+      responses:
+        "200":
+          description: Sesión iniciada
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Sesion" }
+        "400": { description: Código incorrecto }
+        "410": { description: Código vencido }
+  /v1/sesion/clave:
+    post:
+      tags: [sesion]
+      summary: Cambiar la clave
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [actual, nueva], properties: { actual: { type: string }, nueva: { type: string, minLength: 8 } } }
+      responses:
+        "200":
+          description: Hecho
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Hecho" }
+  /v1/pagos/tarjetas:
+    get:
+      tags: [pagos]
+      summary: Tarjetas que la tienda guardó en Azul al pagar (MOV-40). Solo marca y 4 últimos.
+      responses:
+        "200":
+          description: Lista
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/TarjetaGuardada" } }
+  /v1/pagos/tarjetas/{token}:
+    delete:
+      tags: [pagos]
+      summary: Olvidar una tarjeta guardada
+      parameters:
+        - { name: token, in: path, required: true, schema: { type: string } }
+      responses:
+        "204": { description: Borrada }
+  /v1/bo/config/horario:
+    get:
+      tags: [backoffice]
+      summary: Horario de atención (Configuración). Lo de fuera se marca fuera de horario.
+      responses:
+        "200":
+          description: Horario
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Horario" }
+    put:
+      tags: [backoffice]
+      summary: Cambiar el horario (gerencia)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Horario" }
+      responses:
+        "200":
+          description: Horario
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Horario" }
 components:
   securitySchemes:
     token:
@@ -1971,3 +2172,27 @@ components:
             tipo: { type: string, enum: [producto, resumen, pedido] }
             datos: { type: object }
         enlace: { type: object, properties: { url: { type: string }, titulo: { type: string } } }
+    Guardada:
+      type: object
+      properties:
+        pieza: { $ref: "#/components/schemas/PiezaResumen" }
+        cantidad: { type: integer }
+    Recuperacion:
+      type: object
+      properties:
+        mensaje: { type: string }
+        codigo_demo: { type: string, nullable: true, description: Solo con la consola de la demo encendida }
+    TarjetaGuardada:
+      type: object
+      properties:
+        id: { type: string }
+        marca: { type: string, example: Visa }
+        ultimos4: { type: string, example: "2231" }
+        vence: { type: string, example: "08/27" }
+        titular: { type: string, nullable: true }
+    Horario:
+      type: object
+      properties:
+        dias: { type: array, items: { type: integer, minimum: 0, maximum: 6 }, description: "0 = lunes … 6 = domingo", example: [0, 1, 2, 3, 4, 5] }
+        abre: { type: integer, example: 8 }
+        cierra: { type: integer, example: 18 }

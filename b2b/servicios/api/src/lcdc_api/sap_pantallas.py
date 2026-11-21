@@ -29,6 +29,8 @@ from lcdc_api.modelos import (
     Regla,
     SapEstado,
     SapOrden,
+    SapPago,
+    SapVentaCalle,
     Tienda,
     Usuario,
     Vendedor,
@@ -483,6 +485,12 @@ async def _documento(db, tipo: str, numero: str | None, usuario: str | None, act
         base = f"Factura {_ncf(p.factura, 'factura')}" + (f" · devolución {devolucion.id}" if devolucion else "")
     abierto = f.saldo > 0
     pdf = facturacion.url_pdf(f.numero)
+    pagos_sap = [x for x in await db.scalars(select(SapPago).where(SapPago.card_code == f.tienda_id))
+                 if any(i.get("InvoiceNumber") == f.numero for i in x.facturas)] if tipo == "factura" else []
+    tabla_pagos = ("<p style=\"margin:0\">Pagos recibidos aplicados</p>" + _tabla(
+        [("N.º", False), ("Fecha", False), ("Medio", False), ("Total", True)],
+        [[str(x.doc_num), f"{x.fecha.astimezone(TZ):%d/%m/%Y}", escape(x.metodo), _rd(x.total)] for x in pagos_sap])
+        if pagos_sap else "")
     aviso_html = f'<p class="aviso" role="status">{escape(aviso)}</p>' if aviso else ""
     comprobante = "B01 · Crédito fiscal" if tipo == "factura" else "B04 · Nota de crédito"
     rnc = t.rnc
@@ -502,6 +510,7 @@ async def _documento(db, tipo: str, numero: str | None, usuario: str | None, act
 <div style="display:grid;gap:6px">{_campo("Total antes descuento", _rd(subtotal))}
 {_campo("Impuesto (ITBIS 18 %)", _rd(itbis))}{_campo("Total del documento", _rd(f.monto), "fuerte")}
 {_campo("Saldo", _rd(f.saldo)) if tipo == "factura" else ""}</div></div>
+{tabla_pagos}
 <div class="botones"><div><a class="boton prim" href="{activo}">OK</a>
 <a class="boton" href="{escape(pdf)}" target="_blank" rel="noopener">Imprimir</a>
 <form method="post" action="{activo}/{f.numero}/correo"><button type="submit">Enviar por correo</button></form></div>
@@ -534,6 +543,24 @@ async def correo(seccion: str, numero: str, db: Db):
     return RedirectResponse(f"/{seccion}?numero={numero}&aviso={quote(aviso)}", status_code=303)
 
 
+@router.get("/vendedores.csv")
+async def vendedores_csv(db: Db):
+    from lcdc_api.exportar import csv_respuesta
+
+    hoy = reloj.hoy()
+    ventas = dict((await db.execute(select(SapOrden.vendedor, func.sum(SapOrden.total)).where(
+        func.date(SapOrden.fecha) >= hoy.replace(day=1)).group_by(SapOrden.vendedor))).all())
+    calle = dict((await db.execute(select(SapVentaCalle.vendedor, SapVentaCalle.monto)
+                                   .where(SapVentaCalle.mes == f"{hoy:%Y-%m}"))).all())
+    filas = []
+    for v in await db.scalars(select(Vendedor).order_by(func.length(Vendedor.codigo), Vendedor.codigo)):
+        b2b, en_calle = ventas.get(v.codigo, Decimal(0)), calle.get(v.codigo, Decimal(0))
+        filas.append([v.codigo, v.nombre, v.ruta, f"{b2b:.2f}", f"{en_calle:.2f}", f"{v.comision_pct}",
+                      f"{((b2b + en_calle) * v.comision_pct / 100).quantize(CENTAVO):.2f}"])
+    return csv_respuesta(f"comisiones-{hoy:%Y-%m}", ["Código", "Vendedor", "Ruta", "Ventas B2B", "Ventas calle",
+                                                     "% comisión", "Comisión"], filas)
+
+
 # --- SIM-SAP-08 Vendedores y comisiones ---------------------------------------------------------
 
 @router.get("/vendedores", response_class=HTMLResponse)
@@ -544,21 +571,26 @@ async def vendedores(db: Db, sap_usuario: Annotated[str | None, Cookie()] = None
     ventas = dict((await db.execute(select(SapOrden.vendedor, func.sum(SapOrden.total)).where(
         func.date(SapOrden.fecha) >= desde).group_by(SapOrden.vendedor))).all())
     clientes = dict((await db.execute(select(Tienda.vendedor, func.count()).group_by(Tienda.vendedor))).all())
+    calle = dict((await db.execute(select(SapVentaCalle.vendedor, SapVentaCalle.monto)
+                                   .where(SapVentaCalle.mes == f"{hoy:%Y-%m}"))).all())
     filas = []
     for i, v in enumerate(await db.scalars(select(Vendedor).order_by(func.length(Vendedor.codigo), Vendedor.codigo)),
                           start=1):
         b2b = ventas.get(v.codigo, Decimal(0))
+        en_calle = calle.get(v.codigo, Decimal(0))
+        comision = ((b2b + en_calle) * v.comision_pct / 100).quantize(CENTAVO)
         filas.append([str(i), v.codigo, escape(v.nombre), escape(v.ruta), str(clientes.get(v.codigo, 0)), _rd(b2b),
-                      "—", f"{v.comision_pct} %", f"<b>{_rd((b2b * v.comision_pct / 100).quantize(CENTAVO))}</b>"])
+                      _rd(en_calle), f"{v.comision_pct} %", f"<b>{_rd(comision)}</b>"])
     nombre_regla = "Vendedor asignado" if regla == "vendedor_asignado" else "Vendedor de planta"
     cuerpo = f"""<div class="campos"><div style="display:grid;gap:6px">
 {_campo("Período", f"{desde:%d/%m/%Y} – {hoy:%d/%m/%Y}")}{_campo("Regla de comisión (U_ReglaCom)", nombre_regla, "udf")}
 </div></div>
 {_tabla([("#", False), ("Código", False), ("Vendedor", False), ("Ruta", False), ("Clientes", True),
          ("Ventas B2B", True), ("Ventas calle", True), ("% comisión", True), ("Comisión RD$", True)], filas)}
-<p style="margin:0;color:var(--c-suave)">Ventas B2B: órdenes de venta del portal sin ITBIS. Las ventas de calle no
-son parte de la demo. La regla se cambia en el backoffice (comisión).</p>
-<div class="botones"><div><a class="boton prim" href="/vendedores">OK</a></div></div>"""
+<p style="margin:0;color:var(--c-suave)">Ventas B2B: órdenes de venta del portal sin ITBIS. Ventas de calle: las de
+la ruta, que ya estaban en SAP (datos de ejemplo). Comisión = (B2B + calle) × %. La regla se cambia en el backoffice.</p>
+<div class="botones"><div><a class="boton prim" href="/vendedores">OK</a></div>
+<a class="boton" href="/vendedores.csv">Exportar a Excel</a></div>"""
     return await _pagina(db, "Vendedores", "/vendedores", _ventana(
         f"Empleados del departamento de ventas · comisiones {desde:%m/%Y}", cuerpo),
         f"Comisiones del mes · regla: {nombre_regla.lower()}", sap_usuario)

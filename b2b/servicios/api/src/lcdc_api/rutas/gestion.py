@@ -7,11 +7,13 @@ from decimal import Decimal
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import func, select
 
 from lcdc_api import adaptadores, esquemas, eventos, facturacion, notificaciones, pagos, reloj
+from lcdc_api import pedidos as pedidos_mod
 from lcdc_api.auth import Db, Gerencia, UsuarioLcdc, con_rol
+from lcdc_api.exportar import csv_respuesta
 from lcdc_api.modelos import (
     TZ,
     Demanda,
@@ -77,6 +79,7 @@ async def validar_pago(id: str, datos: DecisionPago, u: Credito, db: Db):
                                      else f" · Validado por {u.nombre or u.usuario}")
     if datos.estado == "aprobado":
         await pagos.aplicar(db, p)
+        await pagos.enviar_a_sap(db, p)
     notificaciones.avisar(db, p.tienda_id, f"pago_{datos.estado}", f"Transferencia {p.id} {datos.estado}",
                           f"RD$ {p.monto:,.2f}" + (f": {datos.motivo}" if datos.motivo else "."), ("pago", p.id))
     eventos.registrar(db, "pago", f"Transferencia {p.id} por RD$ {p.monto:,.2f} {datos.estado} por "
@@ -99,6 +102,35 @@ async def config_pagos(_: Gerencia, db: Db):
                               modo="sin credenciales", estado="sin configurar", ultima_transaccion=None),
         ],
         transferencias=True, cuenta=esquemas.DatosTransferencia(**CUENTA_TRANSFERENCIAS))
+
+
+class Horario(BaseModel):
+    dias: list[int] = Field(min_length=1, description="0 = lunes … 6 = domingo")
+    abre: int = Field(ge=0, le=23)
+    cierra: int = Field(ge=1, le=24)
+
+    @model_validator(mode="after")
+    def _orden(self):
+        if self.abre >= self.cierra or not set(self.dias) <= set(range(7)):
+            raise ValueError("Días entre 0 y 6, y abre antes de cerrar")
+        self.dias = sorted(set(self.dias))
+        return self
+
+
+@router.get("/config/horario", response_model=esquemas.Horario)
+async def ver_horario(_: UsuarioLcdc):
+    return esquemas.Horario(**pedidos_mod.horario())
+
+
+@router.put("/config/horario", response_model=esquemas.Horario)
+async def cambiar_horario(datos: Horario, u: Gerencia, db: Db):
+    """Lo que entra fuera de este horario se marca "fuera de horario"."""
+    (await reloj.estado(db)).horario = datos.model_dump()
+    pedidos_mod.fijar_horario(datos.model_dump())
+    eventos.registrar(db, "regla", f"{u.nombre or u.usuario} cambió el horario: {datos.abre}:00 a "
+                      f"{datos.cierra}:00", destacado=True)
+    await db.commit()
+    return esquemas.Horario(**datos.model_dump())
 
 
 # --- Devoluciones -------------------------------------------------------------------------------
@@ -180,7 +212,8 @@ async def enviar_a_compras(u: UsuarioLcdc, db: Db):
 # --- Reportes -----------------------------------------------------------------------------------
 
 @router.get("/reportes", response_model=esquemas.Reportes)
-async def reportes(_: Gerencia, db: Db, periodo: Literal["mes", "trimestre"] = "mes"):
+async def reportes(_: Gerencia, db: Db, periodo: Literal["mes", "trimestre"] = "mes",
+                   formato: Literal["json", "csv"] = "json"):
     desde = reloj.ahora() - timedelta(days=30 if periodo == "mes" else 90)
     pedidos = list(await db.scalars(select(Pedido).where(Pedido.recibido >= desde, Pedido.estado != "rechazado")))
     numeros = [p.numero for p in pedidos]
@@ -215,6 +248,9 @@ async def reportes(_: Gerencia, db: Db, periodo: Literal["mes", "trimestre"] = "
             inactivos.append(esquemas.Inactivo(cliente=t.nombre, ultimo_pedido=fecha.astimezone(TZ), dias=hace,
                                                promedio_mes=round(al_mes / 3, 1), vendedor=v.nombre))
     total = len(pedidos)
+    if formato == "csv":  # lo que más se pide en Excel: los productos más vendidos
+        return csv_respuesta(f"top-productos-{periodo}", ["Código", "Pieza", "Unidades", "Monto"],
+                             [[c, nombres.get(c, c), n, f"{m:.2f}"] for c, (m, n) in top])
     return esquemas.Reportes(
         periodo=periodo,
         top_productos=[esquemas.TopProducto(codigo=c, nombre=nombres.get(c, c), monto=m, unidades=n)

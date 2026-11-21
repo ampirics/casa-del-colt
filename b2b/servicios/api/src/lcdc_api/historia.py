@@ -25,6 +25,7 @@ from lcdc_api.modelos import (
     PedidoLinea,
     Pieza,
     SapOrden,
+    SapVentaCalle,
     Tienda,
 )
 from lcdc_api.pedidos import es_fuera_de_horario, impuestos
@@ -222,6 +223,18 @@ class Historia:
                                  texto="Está en preparación en el almacén Duarte.",
                                  fecha=self.ahora - timedelta(hours=1), leida=False, ref_tipo=None, ref_id=None))
 
+    def sap(self, piloto: dict) -> None:
+        """Lo que SAP ya tenía: los pagos recibidos de las facturas viejas y las ventas de calle de cada vendedor."""
+        rng = random.Random("historia-sap")
+        for p in self.db.new:
+            if isinstance(p, Pago) and p.estado == "aprobado":
+                p.sap_doc = "migrado"
+        for meses in (0, 1):
+            mes = (self.ahora.replace(day=1) - timedelta(days=28 * meses)).strftime("%Y-%m")
+            for codigo in ("5", "6", "7", "8", "9", "10", "11", "12"):
+                self.db.add(SapVentaCalle(vendedor=codigo, mes=mes,
+                                          monto=Decimal(rng.randint(60, 320) * 1000 + rng.randint(0, 99) * 10)))
+
     async def numerar(self) -> dict[int, str]:
         """Numera facturas y notas por fecha, como saldrían de SAP, y las enlaza con su pedido."""
         numeros = {}
@@ -251,3 +264,4 @@ async def sembrar_historia(db: AsyncSession, tiendas: list[Tienda], piezas: list
     h.demanda()
     await h.pagos()
     h.avisos(ultimos, numeros)
+    h.sap(piloto)

@@ -171,9 +171,18 @@ uv run ruff check src tests
 
 Un cambio de tablas va con su migración: `uv run alembic revision --autogenerate -m "qué cambia"`.
 
+## Más
+
+- **Aprobar en parte:** `POST /v1/bo/pedidos/{id}/estado` con `lineas` (lo que sí se aprueba de cada una; 0 la quita). Devuelve la existencia y recalcula el total.
+- **Guardar para después:** `POST /v1/carrito/lineas/{codigo}/guardar`, `GET /v1/carrito/guardados`, `POST /v1/carrito/guardados/{codigo}/mover`.
+- **Usuarios de la tienda:** el dueño da acceso a compradores (`POST /v1/tienda/usuarios`) y los desactiva.
+- **Clave:** «olvidé mi contraseña» con código por WhatsApp y correo (`/v1/sesion/recuperar`, `/v1/sesion/restablecer`) y cambio de clave (`/v1/sesion/clave`).
+- **Tarjetas guardadas:** se guardan en Azul al pagar («Guardar esta tarjeta»). La página de pago las ofrece y con una guardada solo pide el CVV. `GET /v1/pagos/tarjetas` muestra la marca y los 4 últimos.
+- **Pagos en SAP:** cada pago aprobado, con tarjeta o transferencia validada, entra a SAP como pago recibido (`/b1s/v1/IncomingPayments`) aplicado a sus facturas. Si SAP no responde, la API lo reintenta. Se ven en la factura de SIM-SAP-06.
+- **Horario:** `GET` y `PUT /v1/bo/config/horario`. Lo que entra fuera de ese horario se marca «fuera de horario».
+- **Exportar a Excel:** `formato=csv` en la bandeja de pedidos, clientes, demanda no atendida, bitácora de SAP y reportes. En SIM-SAP-08, «Exportar a Excel». Sale separado por «;» y con acentos, como lo abre Excel en español.
+- **Ventas de calle:** las de cada vendedor fuera de la plataforma vienen de SAP (en la demo, generadas con semilla fija). La comisión de SIM-SAP-08 es (B2B + calle) × %.
+
 ## Lo que queda fuera
 
-- **Adaptadores reales** de SAP, Azul y WhatsApp: no hay sistemas reales que conectar en la demo.
-- **Pagos por tarjeta en SAP:** se aplican a las facturas en la base de la plataforma, no como pago recibido en SAP.
-- **Pedidos del diseño sin regla en los documentos:** aprobar un pedido en parte, guardar el carrito para después, tarjetas guardadas, invitar usuarios desde la tienda, «olvidé mi contraseña», exportar a Excel y las ventas de calle de los vendedores.
-- **Horario de la tienda:** fijo en el código (`pedidos.py`); falta la pantalla de horarios en Configuración.
+- **Adaptadores reales** de SAP, Azul y WhatsApp: no hay sistemas reales que conectar en la demo. Cada uno tiene su punto de entrada listo (`adaptadores.py`).

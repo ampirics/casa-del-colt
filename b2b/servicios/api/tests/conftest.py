@@ -91,7 +91,9 @@ class Cliente:
             pedido = MockRequest(SERVIDOR, metodo.lower(), url.path,
                                  args=dict(httpx.QueryParams(kw.get("params") or {})),
                                  data=httpx.Request(metodo, SERVIDOR, json=kw.get("json")).content or None)
-            CONTRATO.validate_response(pedido, MockResponse(r.content, status_code=r.status_code))
+            tipo = r.headers.get("content-type", "application/json").split(";")[0]
+            CONTRATO.validate_response(pedido, MockResponse(r.content, status_code=r.status_code,
+                                                            content_type=tipo))
         return r
 
     async def entrar(self, usuario: str) -> None:

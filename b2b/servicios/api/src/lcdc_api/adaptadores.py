@@ -55,15 +55,48 @@ def cliente_azul() -> httpx.AsyncClient:
     return httpx.AsyncClient(base_url=get_settings().AZUL_URL, timeout=5)
 
 
-async def abrir_pagina_de_pago(pago: str, monto: Decimal, descripcion: str) -> str:
+async def abrir_pagina_de_pago(pago: str, monto: Decimal, descripcion: str, cliente: str | None = None) -> str:
     """Abre la sesión en la pasarela y devuelve la dirección que abre el cliente."""
     try:
         async with cliente_azul() as c:
-            r = await c.post("/sesiones", json={"pago": pago, "monto": str(monto), "descripcion": descripcion})
+            r = await c.post("/sesiones", json={"pago": pago, "monto": str(monto), "descripcion": descripcion,
+                                                "cliente": cliente})
             r.raise_for_status()
     except httpx.HTTPError as e:
         raise PasarelaNoDisponible(f"La pasarela no responde: {type(e).__name__}") from e
     return get_settings().AZUL_URL_PUBLICA + r.json()["ruta"]
+
+
+async def tarjetas_guardadas(cliente: str) -> list[dict]:
+    try:
+        async with cliente_azul() as c:
+            r = await c.get("/tarjetas", params={"cliente": cliente})
+            r.raise_for_status()
+            return r.json()
+    except httpx.HTTPError as e:
+        raise PasarelaNoDisponible(f"La pasarela no responde: {type(e).__name__}") from e
+
+
+async def borrar_tarjeta(cliente: str, token: str) -> bool:
+    try:
+        async with cliente_azul() as c:
+            r = await c.delete(f"/tarjetas/{token}", params={"cliente": cliente})
+            return r.status_code == 204
+    except httpx.HTTPError as e:
+        raise PasarelaNoDisponible(f"La pasarela no responde: {type(e).__name__}") from e
+
+
+async def registrar_pago_en_sap(pago: dict) -> str:
+    """Pago recibido en SAP (IncomingPayments). Devuelve su número; SapNoDisponible si no responde."""
+    try:
+        async with cliente_sap() as c:
+            r = await c.post("/b1s/v1/IncomingPayments", json=pago)
+            r.raise_for_status()
+            return str(r.json()["DocNum"])
+    except httpx.HTTPStatusError as e:
+        raise SapNoDisponible(f"SAP respondió {e.response.status_code}") from e
+    except httpx.HTTPError as e:
+        raise SapNoDisponible(f"Sin conexión con SAP: {type(e).__name__}") from e
 
 
 # --- Correo -------------------------------------------------------------------------------------

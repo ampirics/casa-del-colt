@@ -11,6 +11,7 @@ from sqlalchemy import func, select
 from lcdc_api import esquemas, eventos, registro, reloj
 from lcdc_api.auth import LCDC, Db, Gerencia, UsuarioLcdc, UsuarioTienda, con_rol, hash_clave
 from lcdc_api.credito import bloqueada, usado
+from lcdc_api.exportar import csv_respuesta
 from lcdc_api.modelos import TZ, Factura, Pedido, Regla, Solicitud, Tienda, Usuario, Vendedor
 from lcdc_api.piezas import LISTAS
 from lcdc_api.rutas.cuenta import estado as estado_factura
@@ -101,7 +102,7 @@ async def _validar_cambios(db, lista: str | None, vendedor: str | None) -> None:
 async def clientes(_: UsuarioLcdc, db: Db,
                    estado: Literal["activo", "bloqueado", "pendiente", "sin_acceso"] | None = None,
                    piloto: bool | None = None, vendedor: str | None = None, tipo: str | None = None,
-                   lista_precios: str | None = None):
+                   lista_precios: str | None = None, formato: Literal["json", "csv"] = "json"):
     pendientes = set(await db.scalars(select(Solicitud.tienda_id).where(Solicitud.estado == "en_revision")))
     items = []
     for t in await db.scalars(select(Tienda).order_by(Tienda.nombre)):
@@ -113,6 +114,11 @@ async def clientes(_: UsuarioLcdc, db: Db,
                 or (lista_precios and t.lista_precios != lista_precios)):
             continue
         items.append(fila)
+    if formato == "csv":
+        return csv_respuesta("clientes", ["Código", "Cliente", "Ciudad", "Tipo", "Lista", "Vendedor", "Límite",
+                                          "Estado", "Piloto"],
+                             [[c.codigo_sap, c.nombre, c.ciudad, c.tipo, c.lista_precios, c.vendedor, f"{c.limite:.2f}",
+                               c.estado, "sí" if c.piloto else "no"] for c in items])
     total = await db.scalar(select(func.count()).select_from(Tienda))
     return esquemas.Clientes(total=total, piloto=await db.scalar(select(func.count()).where(Tienda.piloto)),
                              solicitudes=len(pendientes), items=items)

@@ -813,3 +813,30 @@ class MensajeWa(RespuestaWa):
     id: int
     de: Literal["cliente", "bot"]
     fecha: datetime
+
+
+
+class Guardada(BaseModel):
+    pieza: PiezaResumen
+    cantidad: int
+
+
+class Recuperacion(BaseModel):
+    mensaje: str
+    codigo_demo: str | None  # solo con la consola de la demo encendida
+
+
+
+class TarjetaGuardada(BaseModel):
+    id: str
+    marca: str
+    ultimos4: str
+    vence: str
+    titular: str | None
+
+
+
+class Horario(BaseModel):
+    dias: list[int]
+    abre: int
+    cierra: int

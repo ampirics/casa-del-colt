@@ -9,6 +9,7 @@ from sqlalchemy import func, select
 
 from lcdc_api import esquemas, eventos, reloj
 from lcdc_api.auth import Db, Gerencia, UsuarioLcdc
+from lcdc_api.exportar import csv_respuesta
 from lcdc_api.modelos import TZ, Demanda, Devolucion, Pedido, Regla, Tienda
 from lcdc_api.rutas.devoluciones import ABIERTAS
 
@@ -79,7 +80,8 @@ async def dashboard(_: UsuarioLcdc, db: Db, periodo: Periodo = "hoy"):
 
 
 @router.get("/demanda-no-atendida", response_model=list[esquemas.DemandaFila])
-async def demanda_no_atendida(_: UsuarioLcdc, db: Db, periodo: Periodo = "30dias"):
+async def demanda_no_atendida(_: UsuarioLcdc, db: Db, periodo: Periodo = "30dias",
+                              formato: Literal["json", "csv"] = "json"):
     desde, hasta = _rango(periodo)
     filas = (await db.execute(
         select(Demanda.descripcion, Demanda.en_catalogo, func.count(), func.count(func.distinct(Demanda.tienda_id)),
@@ -88,6 +90,11 @@ async def demanda_no_atendida(_: UsuarioLcdc, db: Db, periodo: Periodo = "30dias
         .where(Demanda.fecha >= desde, Demanda.fecha < hasta)
         .group_by(Demanda.descripcion, Demanda.en_catalogo)
         .order_by(func.count().desc(), Demanda.descripcion))).all()
+    if formato == "csv":
+        return csv_respuesta("demanda-no-atendida", ["Pieza", "Veces", "Tiendas", "Cuáles", "En catálogo", "Última"],
+                             [[d, v, t, ", ".join(sorted(n)), "sí" if c else "no",
+                               u.astimezone(TZ).strftime("%d/%m/%Y")]
+                              for d, c, v, t, n, u in filas])
     return [esquemas.DemandaFila(descripcion=d, veces=v, tiendas=t, en_catalogo=c, nombres_tiendas=sorted(n),
                                  ultima=u.astimezone(TZ),
                                  motivo="sin_existencia" if c else "no_esta_en_catalogo")

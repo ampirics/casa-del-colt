@@ -44,7 +44,7 @@ async def crear(db: AsyncSession, u: Usuario, metodo: str, monto: Decimal, numer
     await db.flush()
     if metodo == "tarjeta":
         try:
-            await adaptadores.abrir_pagina_de_pago(p.id, monto, "Facturas " + ", ".join(numeros))
+            await adaptadores.abrir_pagina_de_pago(p.id, monto, "Facturas " + ", ".join(numeros), u.tienda_id)
         except adaptadores.PasarelaNoDisponible as e:
             raise ErrorPedido(502, str(e)) from e
     return p
@@ -67,6 +67,33 @@ async def aplicar(db: AsyncSession, p: Pago) -> None:
         t.bloqueada = False
 
 
+async def enviar_a_sap(db: AsyncSession, p: Pago) -> bool:
+    """El pago aprobado entra a SAP como pago recibido aplicado a sus facturas. Si SAP no responde, la cola de la
+    API lo reintenta (ver pedidos.trabajar)."""
+    datos = {"CardCode": p.tienda_id, "Reference": p.id, "DocDate": p.creado.isoformat(), "PaymentMethod": p.metodo,
+             "DocTotal": float(p.monto), "PaymentInvoices": [{"InvoiceNumber": n} for n in p.facturas]}
+    try:
+        p.sap_doc = await adaptadores.registrar_pago_en_sap(datos)
+    except adaptadores.SapNoDisponible as e:
+        eventos.registrar(db, "sap", f"El pago {p.id} no entró a SAP ({e}); se reintenta")
+        return False
+    eventos.registrar(db, "sap", f"Pago {p.id} aplicado en SAP como pago recibido {p.sap_doc}")
+    return True
+
+
+async def enviar_pendientes() -> int:
+    from lcdc_api.db import sesiones
+
+    async with sesiones()() as db:
+        pendientes = list(await db.scalars(select(Pago).where(Pago.estado == "aprobado", Pago.sap_doc.is_(None))
+                                           .limit(10)))
+        enviados = 0
+        for p in pendientes:
+            enviados += await enviar_a_sap(db, p)
+        await db.commit()
+    return enviados
+
+
 async def resultado_de_azul(db: AsyncSession, id_pago: str, resultado: str, autorizacion: str | None,
                             detalle: str | None) -> Pago | None:
     """Aviso de Azul. Un pago aprobado ya no cambia; uno rechazado puede aprobarse con otra tarjeta."""
@@ -79,6 +106,7 @@ async def resultado_de_azul(db: AsyncSession, id_pago: str, resultado: str, auto
     p.estado, p.autorizacion, p.detalle = resultado, autorizacion, detalle
     if resultado == "aprobado":
         await aplicar(db, p)
+        await enviar_a_sap(db, p)
     notificaciones.avisar(db, p.tienda_id, f"pago_{resultado}", f"Pago {p.id} {resultado}",
                           f"RD$ {p.monto:,.2f} a {', '.join(p.facturas)}" + (f": {detalle}" if resultado == "rechazado"
                                                                           and detalle else "."), ("pago", p.id))

@@ -23,10 +23,11 @@ import httpx
 from fastapi import FastAPI, Form, HTTPException
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
+from sqlalchemy import select
 
 from lcdc_api.auth import Db
 from lcdc_api.config import get_settings
-from lcdc_api.modelos import TZ, AzulSesion
+from lcdc_api.modelos import TZ, AzulSesion, AzulTarjeta
 
 app = FastAPI(title="Azul simulado")
 
@@ -35,13 +36,14 @@ class NuevaSesion(BaseModel):
     pago: str
     monto: Decimal
     descripcion: str
+    cliente: str | None = None  # para ofrecerle sus tarjetas guardadas
 
 
 @app.post("/sesiones")
 async def abrir(datos: NuevaSesion, db: Db):
     s = await db.get(AzulSesion, datos.pago)
     if s is None:
-        db.add(AzulSesion(pago=datos.pago, monto=datos.monto, descripcion=datos.descripcion,
+        db.add(AzulSesion(pago=datos.pago, monto=datos.monto, descripcion=datos.descripcion, cliente=datos.cliente,
                           estado="pendiente", creado=datetime.now(TZ)))
         await db.commit()
     return {"ruta": f"/pagar/{datos.pago}"}
@@ -77,6 +79,15 @@ async def _cerrar(db, s: AzulSesion, estado: str, mensaje: str) -> None:
     s.estado, s.mensaje = estado, mensaje
     s.rrn = f"{secrets.randbelow(10**12):012d}"
     s.autorizacion = f"{secrets.randbelow(10**6):06d}" if estado == "aprobada" else None
+    if estado == "aprobada" and s.por_guardar and s.cliente:
+        g = s.por_guardar
+        ya = await db.scalar(select(AzulTarjeta).where(AzulTarjeta.cliente == s.cliente,
+                                                       AzulTarjeta.ultimos4 == g["ultimos4"],
+                                                       AzulTarjeta.vence == g["vence"]))
+        if ya is None:
+            db.add(AzulTarjeta(id=secrets.token_hex(16), cliente=s.cliente, marca=g["marca"], ultimos4=g["ultimos4"],
+                               vence=g["vence"], titular=None, creada=datetime.now(TZ)))
+    s.por_guardar = None
     await _avisar(s)
     await db.commit()
 
@@ -116,6 +127,12 @@ main { max-width: 480px; margin: 0 auto; padding: var(--space-md); }
 .barra span { font-size: 14px; color: var(--color-barra-tenue); }
 .cuerpo { padding: var(--space-lg); display: grid; gap: var(--space-md); }
 .campos { display: grid; gap: var(--space-md); }
+fieldset { border: 1px solid var(--color-borde); border-radius: var(--radius); margin: 0; padding: var(--space-md); }
+legend { font-size: 13px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
+  color: var(--color-suave); padding: 0 var(--space-xs); }
+label.opcion { display: flex; align-items: center; gap: var(--space-sm); min-height: 44px; font-size: 16px;
+  font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--color-tinta); }
+label.opcion input { width: 20px; min-height: 20px; accent-color: var(--color-negro); }
 .etiqueta { margin: 0; font-size: 14px; color: var(--color-suave); }
 .monto { margin: 0; font-family: var(--font-numeros); font-weight: 700; font-size: 40px; line-height: 1.1;
   overflow-wrap: anywhere; min-width: 0; }
@@ -199,9 +216,26 @@ def _campo(nombre: str, etiqueta: str, valor: str, error: str | None, **attrs: s
             f"{err}</label>")
 
 
-def _formulario(s: AzulSesion, valores: dict | None = None, errores: dict | None = None) -> str:
+def _marca(numero: str) -> str:
+    return {"4": "Visa", "5": "Mastercard", "3": "American Express"}.get(numero[:1], "Tarjeta")
+
+
+def _formulario(s: AzulSesion, valores: dict | None = None, errores: dict | None = None,
+                tarjetas: list | None = None) -> str:
     v, e = valores or {}, errores or {}
+    guardadas = ""
+    if tarjetas:
+        opciones = "".join(
+            f'<label class="opcion"><input type="radio" name="guardada" value="{t.id}"'
+            f'{" checked" if i == 0 else ""}> {escape(t.marca)} •••• {t.ultimos4} · vence {t.vence}</label>'
+            for i, t in enumerate(tarjetas))
+        guardadas = (f'<fieldset class="campos"><legend>Tus tarjetas guardadas</legend>{opciones}'
+                     f'<label class="opcion"><input type="radio" name="guardada" value=""> Otra tarjeta</label>'
+                     f'</fieldset>')
+    guardar = ('<label class="opcion"><input type="checkbox" name="guardar" value="si"> Guardar esta tarjeta para mis '
+               'próximos pagos</label>') if s.cliente else ""
     return f"""<form method="post" action="/pagar/{escape(s.pago)}" novalidate class="campos">
+  {guardadas}
   {_campo("tarjeta", "Número de tarjeta", v.get("tarjeta", ""), e.get("tarjeta"),
           inputmode="numeric", autocomplete="cc-number", placeholder="4510 0000 0000 2231")}
   <div class="fila">
@@ -209,6 +243,7 @@ def _formulario(s: AzulSesion, valores: dict | None = None, errores: dict | None
             placeholder="MM/AA")}
     {_campo("cvv", "CVV", "", e.get("cvv"), inputmode="numeric", autocomplete="cc-csc", maxlength="4")}
   </div>
+  {guardar}
   <button class="boton" type="submit">Pagar {_rd(s.monto)}</button>
 </form>"""
 
@@ -254,7 +289,29 @@ async def ver(pago: str, db: Db, otra: bool = False):
         return _pagina(s, _resultado(s))
     if s.estado == "verificando":
         return _pagina(s, _verificacion(s))
-    return _pagina(s, _formulario(s))
+    return _pagina(s, _formulario(s, tarjetas=await _tarjetas(db, s.cliente)))
+
+
+async def _tarjetas(db, cliente: str | None) -> list:
+    if not cliente:
+        return []
+    return list(await db.scalars(select(AzulTarjeta).where(AzulTarjeta.cliente == cliente)
+                                 .order_by(AzulTarjeta.creada)))
+
+
+@app.get("/tarjetas")
+async def tarjetas(cliente: str, db: Db):
+    return [{"id": t.id, "marca": t.marca, "ultimos4": t.ultimos4, "vence": t.vence, "titular": t.titular}
+            for t in await _tarjetas(db, cliente)]
+
+
+@app.delete("/tarjetas/{token}", status_code=204)
+async def borrar_tarjeta(token: str, cliente: str, db: Db):
+    t = await db.get(AzulTarjeta, token)
+    if t is None or t.cliente != cliente:
+        raise HTTPException(404, "No existe esa tarjeta")
+    await db.delete(t)
+    await db.commit()
 
 
 def _errores(tarjeta: str, vence: str, cvv: str) -> dict:
@@ -275,14 +332,24 @@ def _errores(tarjeta: str, vence: str, cvv: str) -> dict:
 
 @app.post("/pagar/{pago}", response_class=HTMLResponse)
 async def cobrar(pago: str, db: Db, tarjeta: Annotated[str, Form()] = "", vence: Annotated[str, Form()] = "",
-                 cvv: Annotated[str, Form()] = ""):
+                 cvv: Annotated[str, Form()] = "", guardada: Annotated[str, Form()] = "",
+                 guardar: Annotated[str, Form()] = ""):
     s = await _sesion(db, pago)
     if s.estado in ("aprobada", "verificando"):  # doble envío o pestaña vieja: no se cobra otra vez
         return await ver(pago, db)
-    tarjeta = tarjeta.replace(" ", "").replace("-", "")
-    if errores := _errores(tarjeta, vence, cvv):
-        return _pagina(s, _formulario(s, {"tarjeta": tarjeta, "vence": vence}, errores), 422)
-    s.ultimos4 = tarjeta[-4:]
+    tarjetas = await _tarjetas(db, s.cliente)
+    elegida = next((t for t in tarjetas if t.id == guardada), None)
+    if elegida:  # con una tarjeta guardada solo se pide el CVV
+        if not (cvv.isdigit() and len(cvv) in (3, 4)):
+            return _pagina(s, _formulario(s, errores={"cvv": "3 o 4 dígitos."}, tarjetas=tarjetas), 422)
+        s.ultimos4, s.por_guardar = elegida.ultimos4, None
+    else:
+        tarjeta = tarjeta.replace(" ", "").replace("-", "")
+        if errores := _errores(tarjeta, vence, cvv):
+            return _pagina(s, _formulario(s, {"tarjeta": tarjeta, "vence": vence}, errores, tarjetas), 422)
+        s.ultimos4 = tarjeta[-4:]
+        s.por_guardar = ({"marca": _marca(tarjeta), "ultimos4": s.ultimos4, "vence": vence.replace(" ", "")}
+                         if guardar and s.cliente else None)
     match s.ultimos4:
         case "2231":
             await _cerrar(db, s, "aprobada", "Aprobada")
