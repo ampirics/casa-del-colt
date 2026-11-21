@@ -7,9 +7,9 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
-from lcdc_api import adaptadores, facturacion, pedidos, reloj
+from lcdc_api import adaptadores, estado_de_cuenta, facturacion, pedidos, reloj
 from lcdc_api.auth import Db, con_rol
-from lcdc_api.modelos import Devolucion, Factura, Pedido, PedidoLinea, Pieza, Usuario
+from lcdc_api.modelos import Devolucion, Factura, Pedido, PedidoLinea, Pieza, Tienda, Usuario
 from lcdc_api.piezas import con_stock, total_stock
 from lcdc_api.semilla import sembrar
 
@@ -20,7 +20,7 @@ Admin = Annotated[Usuario, Depends(con_rol("ampirics-admin"))]
 class Accion(BaseModel):
     accion: Literal["tumbar_sap", "restaurar_sap", "pedido_nocturno", "adelantar_reloj",
                     "generar_factura", "emitir_nota_credito", "reiniciar_datos",
-                    "reintentar_cola", "pausar_cola", "reanudar_cola"]
+                    "reintentar_cola", "pausar_cola", "reanudar_cola", "enviar_estado_de_cuenta"]
     tienda: str | None = None
     pedido: str | None = None  # generar_factura de ese pedido
     devolucion: str | None = None  # emitir_nota_credito de esa devolución
@@ -132,6 +132,11 @@ async def accion(datos: Accion, _: Admin, db: Db):
             enviados = 0 if datos.accion == "pausar_cola" else await pedidos.reintentar_ya()
             return Resultado(ok=True, mensaje="Cola de SAP en pausa" if datos.accion == "pausar_cola"
                              else f"Cola de SAP reanudada; entraron {enviados} pedidos")
+        case "enviar_estado_de_cuenta":
+            t = await db.get(Tienda, datos.tienda or "rap")
+            if t is None or not await estado_de_cuenta.enviar(db, t):
+                return Resultado(ok=False, mensaje="Esa tienda no tiene dueño a quien mandarle el correo")
+            return Resultado(ok=True, mensaje=f"Estado de cuenta del mes enviado a {t.nombre}")
         case "reiniciar_datos":
             await sembrar(db, reiniciar=True)
             return Resultado(ok=True, mensaje="Datos de la demo reiniciados")

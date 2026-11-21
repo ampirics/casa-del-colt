@@ -10,7 +10,7 @@ from lcdc_api import esquemas, historial, reloj
 from lcdc_api.auth import LCDC, TIENDA, Db, con_rol
 from lcdc_api.credito import usado
 from lcdc_api.modelos import Demanda, Factura, Pedido, PedidoLinea, Pieza, Tienda, Usuario
-from lcdc_api.piezas import POCAS, con_stock, por_codigo, resumen, total_stock
+from lcdc_api.piezas import POCAS, con_stock, por_codigo, precio, resumen, total_stock
 
 router = APIRouter(prefix="/v1/asistente", tags=["asistente"])
 Quien = Annotated[Usuario, Depends(con_rol(*TIENDA, *LCDC))]
@@ -97,7 +97,7 @@ async def _banda_lancer(db: Db, u: Usuario) -> esquemas.Respuesta:
         return esquemas.Respuesta(texto="No tenemos bandas de freno para el Lancer 2005 en el catálogo.",
                                   piezas=[], accion=None)
     texto = (f"Para el Mitsubishi Lancer 2005 hay {len(filas)} opciones de bandas de freno, "
-             f"desde {_rd(filas[0][0].precio)}.")
+             f"desde {_rd(precio(filas[0][0]))}.")
     return esquemas.Respuesta(texto=texto, piezas=[resumen(p, n) for p, n in filas],
                               accion="ver_catalogo:Mitsubishi|Lancer|2005")
 

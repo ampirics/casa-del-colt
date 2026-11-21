@@ -9,7 +9,7 @@ from fpdf import FPDF
 from sqlalchemy import Integer, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from lcdc_api import adaptadores, reloj
+from lcdc_api import adaptadores, eventos, notificaciones, reloj
 from lcdc_api.config import get_settings
 from lcdc_api.modelos import Factura, Pedido, PedidoLinea, Pieza, Tienda, Usuario
 
@@ -33,6 +33,9 @@ async def facturar_pedido(db: AsyncSession, p: Pedido) -> Factura:
                 vence=hoy + timedelta(days=t.plazo_dias), monto=p.total, saldo=p.total, pedido=p.numero)
     db.add(f)
     p.factura = f.numero
+    notificaciones.avisar(db, t.id, "factura_generada", f"Factura {f.numero}",
+                          f"Por {_rd(p.total)} del pedido {p.id}; vence el {f.vence:%d/%m/%Y}.", ("factura", f.numero))
+    eventos.registrar(db, "sap", f"SAP facturó {p.id} con {f.numero} por {_rd(p.total)}")
     return f
 
 
@@ -43,6 +46,8 @@ async def nota_de_credito(db: AsyncSession, f: Factura, monto: Decimal) -> Factu
                  fecha=hoy, vence=hoy, monto=monto, saldo=Decimal(0), pedido=f.pedido)
     db.add(nc)
     f.saldo = max(Decimal(0), f.saldo - monto)
+    notificaciones.avisar(db, f.tienda_id, "nota_credito", f"Nota de crédito {nc.numero}",
+                          f"Por {_rd(monto)}, aplicada a la factura {f.numero}.", ("factura", nc.numero))
     return nc
 
 
@@ -141,7 +146,11 @@ async def avisar(db: AsyncSession, f: Factura) -> bool:
         asunto = f"Nota de crédito {f.numero} de La Casa del Colt"
         texto = (f"Hola, {t.nombre}:\n\nEmitimos la nota de crédito {f.numero} por {_rd(f.monto)}, "
                  f"aplicada a tu cuenta.\n\nPuedes verla aquí: {url_pdf(f.numero)}\n\nLa Casa del Colt")
-    return await adaptadores.enviar_correo(para, asunto, texto, [(f"{f.numero}.pdf", await pdf(db, f))])
+    salio = await adaptadores.enviar_correo(para, asunto, texto, [(f"{f.numero}.pdf", await pdf(db, f))])
+    if salio:
+        eventos.registrar(db, "correo", f"{asunto} enviada a {', '.join(para)}")
+        await db.commit()
+    return salio
 
 
 async def nota_por_devolucion(db: AsyncSession, d) -> Factura:

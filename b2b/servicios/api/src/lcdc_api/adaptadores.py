@@ -4,6 +4,7 @@ y la bandeja de correo (SMTP 4161)."""
 import asyncio
 import logging
 import smtplib
+import time
 from decimal import Decimal
 from email.message import EmailMessage
 
@@ -89,3 +90,56 @@ async def enviar_correo(para: list[str], asunto: str, texto: str,
     except OSError:
         log.exception("No salió el correo %r", asunto)
         return False
+
+
+async def estado_de_sap() -> dict:
+    """En línea, apagado desde la consola o sin respuesta; con la latencia medida."""
+
+    inicio = time.perf_counter()
+    try:
+        async with cliente_sap() as c:
+            r = await c.get("/estado")
+            r.raise_for_status()
+            en_linea = r.json()["en_linea"]
+    except (httpx.HTTPError, KeyError):
+        return {"estado": "caido", "latencia_ms": None}
+    ms = round((time.perf_counter() - inicio) * 1000)
+    return {"estado": ("lento" if ms > 1500 else "en_linea") if en_linea else "caido", "latencia_ms": ms}
+
+
+def cliente_correo() -> httpx.AsyncClient:
+    return httpx.AsyncClient(base_url=get_settings().MAILPIT_URL, timeout=5)
+
+
+async def correos_enviados(limite: int = 50) -> list[dict]:
+    """Lo que llegó a la bandeja simulada (Mailpit), del más nuevo al más viejo."""
+    try:
+        async with cliente_correo() as c:
+            r = await c.get("/api/v1/messages", params={"limit": limite})
+            r.raise_for_status()
+            return r.json().get("messages", [])
+    except httpx.HTTPError:
+        return []
+
+
+async def correo(id_: str) -> dict | None:
+    try:
+        async with cliente_correo() as c:
+            r = await c.get(f"/api/v1/message/{id_}")
+            r.raise_for_status()
+            return r.json()
+    except httpx.HTTPError:
+        return None
+
+
+async def responde(url: str) -> tuple[str, int | None]:
+    """Estado de un servicio por HTTP: ok, lento o caido."""
+
+    inicio = time.perf_counter()
+    try:
+        async with httpx.AsyncClient(timeout=3) as c:
+            await c.get(url)
+    except httpx.HTTPError:
+        return "caido", None
+    ms = round((time.perf_counter() - inicio) * 1000)
+    return ("lento" if ms > 1500 else "ok"), ms

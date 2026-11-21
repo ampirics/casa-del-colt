@@ -2,9 +2,9 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 
-from lcdc_api import esquemas, reloj
+from lcdc_api import esquemas, eventos, reloj
 from lcdc_api.auth import Db, UsuarioTienda
-from lcdc_api.modelos import Devolucion, Factura, PedidoLinea
+from lcdc_api.modelos import TZ, Devolucion, Factura, PedidoLinea
 
 router = APIRouter(prefix="/v1", tags=["devoluciones"])
 ABIERTAS = ("recibida", "en_revision")
@@ -20,7 +20,8 @@ class NuevaDevolucion(BaseModel):
 
 def a_esquema(d: Devolucion) -> esquemas.Devolucion:
     return esquemas.Devolucion(id=d.id, factura=d.factura, codigo=d.codigo, cantidad=d.cantidad, motivo=d.motivo,
-                               estado=d.estado, nota_credito=d.nota_credito)
+                               estado=d.estado, nota_credito=d.nota_credito, fecha=d.creada.astimezone(TZ),
+                               foto_url=d.foto_url)
 
 
 @router.get("/devoluciones", response_model=list[esquemas.Devolucion])
@@ -48,5 +49,7 @@ async def solicitar(datos: NuevaDevolucion, u: UsuarioTienda, db: Db):
                    cantidad=datos.cantidad, motivo=datos.motivo.strip(), foto_url=datos.foto_url,
                    estado="recibida", creada=reloj.ahora())
     db.add(d)
+    await db.flush()
+    eventos.registrar(db, "devolucion", f"Solicitud de devolución {d.id}: {d.cantidad} x {d.codigo} de {f.numero}")
     await db.commit()
     return a_esquema(d)

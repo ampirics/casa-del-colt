@@ -7,7 +7,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 from sqlalchemy import func, select
 
-from lcdc_api import esquemas, reloj
+from lcdc_api import esquemas, eventos, reloj
 from lcdc_api.auth import Db, Gerencia, UsuarioLcdc
 from lcdc_api.modelos import TZ, Demanda, Devolucion, Pedido, Regla, Tienda
 from lcdc_api.rutas.devoluciones import ABIERTAS
@@ -37,6 +37,7 @@ async def cambiar(clave: str, datos: Valor, _: Gerencia, db: Db):
     if datos.valor not in r.opciones:
         raise HTTPException(422, f"Valor no válido; opciones: {', '.join(r.opciones)}")
     r.valor = datos.valor
+    eventos.registrar(db, "regla", f"Regla «{r.nombre}» cambió a {r.valor}", destacado=True)
     await db.commit()
     return a_esquema(r)
 

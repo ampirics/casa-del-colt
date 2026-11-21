@@ -26,6 +26,12 @@ class Settings(BaseSettings):
     # El simulador avisa a la API del resultado en AVISO_URL, firmado con AZUL_SECRETO.
     AVISO_URL: str = "http://localhost:4100/v1/azul/aviso"
     AZUL_SECRETO: str = "azul-demo-no-es-secreto"
+    # Consola de la demo: selector de cuenta sin clave. Solo para la demo local; apagar fuera de ella.
+    CONSOLA_DEMO: bool = True
+    MAILPIT_URL: str = "http://localhost:4160"
+    PORTAL_URL: str = "http://localhost:4110"
+    BACKOFFICE_URL: str = "http://localhost:4120"
+    CONSOLA_URL: str = "http://localhost:4130"
     SMTP_HOST: str = "localhost"
     SMTP_PORT: int = 4161
     CORREO_REMITENTE: str = "La Casa del Colt <facturacion@lcdc.demo>"

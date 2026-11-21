@@ -5,10 +5,10 @@ from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from lcdc_api import adaptadores, esquemas
+from lcdc_api import adaptadores, esquemas, eventos, notificaciones
 from lcdc_api.config import get_settings
 from lcdc_api.credito import tiene_atrasadas
-from lcdc_api.modelos import Factura, Pago, Regla, Tienda, Usuario
+from lcdc_api.modelos import TZ, Factura, Pago, Regla, Tienda, Usuario
 from lcdc_api.pedidos import ErrorPedido, ahora
 
 TOLERANCIA = Decimal("0.005")
@@ -79,10 +79,17 @@ async def resultado_de_azul(db: AsyncSession, id_pago: str, resultado: str, auto
     p.estado, p.autorizacion, p.detalle = resultado, autorizacion, detalle
     if resultado == "aprobado":
         await aplicar(db, p)
+    notificaciones.avisar(db, p.tienda_id, f"pago_{resultado}", f"Pago {p.id} {resultado}",
+                          f"RD$ {p.monto:,.2f} a {', '.join(p.facturas)}" + (f": {detalle}" if resultado == "rechazado"
+                                                                          and detalle else "."), ("pago", p.id))
+    eventos.registrar(db, "pago", f"Pago {p.id} con tarjeta por RD$ {p.monto:,.2f}: {resultado}"
+                      + (f" ({detalle})" if resultado == "rechazado" and detalle else ""),
+                      destacado=resultado == "aprobado")
     return p
 
 
 def a_esquema(p: Pago) -> esquemas.Pago:
     pagina = f"{get_settings().AZUL_URL_PUBLICA}/pagar/{p.id}" if p.metodo == "tarjeta" else None
     return esquemas.Pago(id=p.id, metodo=p.metodo, monto=p.monto, estado=p.estado, pagina_de_pago=pagina,
-                         facturas=p.facturas)
+                         facturas=p.facturas, fecha=p.creado.astimezone(TZ), autorizacion=p.autorizacion,
+                         detalle=p.detalle)

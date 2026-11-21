@@ -8,7 +8,8 @@ from decimal import Decimal
 from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from lcdc_api import adaptadores, demanda, esquemas, facturacion, modelos, reloj
+from lcdc_api import adaptadores, demanda, esquemas, eventos, facturacion, modelos, notificaciones, reloj
+from lcdc_api import piezas as piezas_mod
 from lcdc_api.credito import bloqueada, disponible
 from lcdc_api.db import sesiones
 from lcdc_api.modelos import (
@@ -77,8 +78,10 @@ def _evento(db: AsyncSession, p: Pedido, estado: str, fecha: datetime) -> None:
 
 
 async def crear(db: AsyncSession, u: Usuario, canal: str, items: list[tuple[str, int]],
-                nota: str | None = None, recibido: datetime | None = None) -> Pedido:
-    """Crea el pedido sin hacer commit. items: (código, cantidad)."""
+                nota: str | None = None, recibido: datetime | None = None, entrega: str = "ruta",
+                forma_pago: str = "credito", orden_compra: str | None = None) -> Pedido:
+    """Crea el pedido sin hacer commit. items: (código, cantidad). Con forma_pago contado, o en una tienda sin
+    crédito, no se revisa crédito: SAP lo factura al recibirlo y se paga antes del despacho."""
     if await _regla(db, f"canal_{canal}") != "on":
         raise ErrorPedido(409, f"El canal {canal} está apagado")
     if not items:
@@ -88,10 +91,12 @@ async def crear(db: AsyncSession, u: Usuario, canal: str, items: list[tuple[str,
         raise ErrorPedido(404, f"No existen: {', '.join(faltan)}")
 
     t = await db.get(Tienda, u.tienda_id)
-    subtotal = sum((piezas[c][0].precio * n for c, n in items), Decimal(0))
+    piezas_mod.fijar_lista(await piezas_mod.factor_de(db, t))
+    subtotal = sum((piezas_mod.precio(piezas[c][0]) * n for c, n in items), Decimal(0))
     itbis, total = impuestos(subtotal)
     estado = "recibido"
-    if t.plazo_dias:  # sin plazo paga antes del despacho: no hay crédito que revisar
+    contado = forma_pago == "contado" or not t.plazo_dias
+    if not contado:
         if await bloqueada(db, t):
             raise ErrorPedido(423, "Tienda bloqueada por facturas vencidas; paga para desbloquearla")
         if total > await disponible(db, t):
@@ -100,21 +105,40 @@ async def crear(db: AsyncSession, u: Usuario, canal: str, items: list[tuple[str,
             estado = "en_espera_de_credito"
 
     recibido = recibido or ahora()
+    # Regla "pedido que se lleva todo el stock": queda como borrador hasta que gerencia lo apruebe.
+    todo = [c for c, n in items if 0 < piezas[c][1] <= n]
+    requiere_gerente = bool(todo) and await _regla(db, "pedido_todo_el_stock") == "requiere_aprobacion"
     p = Pedido(tienda_id=t.id, usuario=u.usuario, canal=canal, estado=estado, recibido=recibido,
                fuera_de_horario=es_fuera_de_horario(recibido), almacen=ALMACEN_DESPACHO, nota=nota,
-               subtotal=subtotal, itbis=itbis, total=total)
+               subtotal=subtotal, itbis=itbis, total=total, entrega=entrega,
+               forma_pago="contado" if contado else "credito", orden_compra=orden_compra,
+               requiere_gerente=requiere_gerente)
     db.add(p)
     await db.flush()
     for codigo, cantidad in items:
         pieza, stock = piezas[codigo]
-        db.add(PedidoLinea(pedido=p.numero, codigo=codigo, cantidad=cantidad, precio=pieza.precio,
+        db.add(PedidoLinea(pedido=p.numero, codigo=codigo, cantidad=cantidad, precio=piezas_mod.precio(pieza),
                            por_confirmar=cantidad > stock))
         if cantidad > stock:
             demanda.registrar(db, t.id, pieza.nombre, codigo, en_catalogo=True)
         await _mover_existencia(db, codigo, cantidad)
     _evento(db, p, estado, recibido)
-    if estado == "recibido":
+    if estado == "recibido" and not requiere_gerente:
         db.add(ColaSap(pedido=p.numero, siguiente=recibido))
+    if requiere_gerente:
+        notificaciones.avisar(db, t.id, "espera_aprobacion", f"{p.id} espera aprobación",
+                              "Se lleva toda la existencia de una pieza; gerencia lo revisa.", ("pedido", p.id))
+        eventos.registrar(db, "credito", f"{p.id} se lleva todo el stock de {', '.join(todo)}: espera a gerencia",
+                          destacado=True)
+    hora = " fuera de horario" if p.fuera_de_horario else ""
+    eventos.registrar(db, "pedido", f"{t.nombre} envió {p.id} por {canal}{hora} · RD$ {total:,.2f}",
+                      destacado=p.fuera_de_horario)
+    if estado == "en_espera_de_credito":
+        notificaciones.avisar(db, t.id, "espera_credito", f"{p.id} espera aprobación de crédito",
+                              f"El pedido pasa de tu disponible por {total - await disponible(db, t):,.2f}. "
+                              "Crédito lo revisa y te avisamos.", ("pedido", p.id))
+        eventos.registrar(db, "credito", f"{p.id} pasa del disponible de {t.nombre}: espera aprobación de crédito",
+                          destacado=True)
     return p
 
 
@@ -131,14 +155,16 @@ TRANSICIONES = {
 
 
 async def cambiar_estado(db: AsyncSession, p: Pedido, nuevo: str, rol: str, motivo: str | None) -> None:
-    permitidos = TRANSICIONES.get(p.estado, {})
+    permitidos = dict(TRANSICIONES.get(p.estado, {}))
+    if p.requiere_gerente and p.estado == "recibido":
+        permitidos["aprobado"] = {"lcdc-gerencia", "ampirics-admin"}
     if nuevo not in permitidos:
         raise ErrorPedido(409, f"Un pedido {p.estado} no puede pasar a {nuevo}")
     if rol not in permitidos[nuevo]:
         raise ErrorPedido(403, "Tu rol no puede hacer este cambio")
     if nuevo == "en_preparacion" and p.orden_sap is None:
         raise ErrorPedido(409, "El pedido todavía no entró a SAP")
-    if nuevo == "despachado" and not (await db.get(Tienda, p.tienda_id)).plazo_dias:
+    if nuevo == "despachado" and p.forma_pago == "contado":
         factura = await db.get(Factura, p.factura) if p.factura else None
         if factura is None or factura.saldo > 0:
             raise ErrorPedido(409, "Falta el pago: esta tienda paga antes del despacho")
@@ -148,8 +174,17 @@ async def cambiar_estado(db: AsyncSession, p: Pedido, nuevo: str, rol: str, moti
         for linea in await db.scalars(select(PedidoLinea).where(PedidoLinea.pedido == p.numero)):
             await _mover_existencia(db, linea.codigo, -linea.cantidad)
         await db.execute(delete(ColaSap).where(ColaSap.pedido == p.numero))
-    if p.estado == "en_espera_de_credito" and nuevo == "aprobado":
+    if (p.estado == "en_espera_de_credito" or p.requiere_gerente) and nuevo == "aprobado":
+        p.requiere_gerente = False
         db.add(ColaSap(pedido=p.numero, siguiente=momento))
+    tipo = "credito" if nuevo in ("aprobado", "rechazado") else "almacen"
+    avisos = {"aprobado": ("credito_aprobado", f"{p.id} aprobado", "Crédito aprobó tu pedido; ya va a SAP."),
+              "rechazado": ("pedido_rechazado", f"{p.id} rechazado", motivo or "El Colt rechazó el pedido."),
+              "despachado": ("pedido_despachado", f"{p.id} salió de la {p.almacen}", "Va en camino a tu tienda."),
+              "entregado": ("pedido_entregado", f"{p.id} entregado", "Recibiste tu pedido.")}
+    if nuevo in avisos and not (nuevo == "aprobado" and p.estado != "en_espera_de_credito"):
+        notificaciones.avisar(db, p.tienda_id, *avisos[nuevo], ("pedido", p.id))
+    eventos.registrar(db, tipo, f"{p.id} pasó a {nuevo.replace('_', ' ')}" + (f": {motivo}" if motivo else ""))
     _evento(db, p, nuevo, momento)
 
 
@@ -158,6 +193,16 @@ def numero_de(id_pedido: str) -> int | None:
         return int(id_pedido.rsplit("-", 1)[-1])
     except ValueError:
         return None
+
+
+def _texto_sap(p: Pedido, intentos: int | None) -> str:
+    if intentos is not None:
+        return f"En cola · reintento {intentos}" if intentos else "En cola"
+    if p.orden_sap:
+        return f"OV {p.orden_sap}" + (" · anulada" if p.estado == "rechazado" else "")
+    if p.requiere_gerente:
+        return "Borrador · se lleva todo el stock"
+    return "Borrador · aprobación de crédito" if p.estado == "en_espera_de_credito" else "Sin enviar"
 
 
 async def a_esquemas(db: AsyncSession, pedidos: list[Pedido]) -> list[esquemas.Pedido]:
@@ -169,7 +214,8 @@ async def a_esquemas(db: AsyncSession, pedidos: list[Pedido]) -> list[esquemas.P
     piezas = await por_codigo(db, list({linea.codigo for linea in lineas}))
     eventos = (await db.scalars(select(PedidoEvento).where(PedidoEvento.pedido.in_(numeros))
                                 .order_by(PedidoEvento.fecha, PedidoEvento.id))).all()
-    en_cola = set((await db.scalars(select(ColaSap.pedido).where(ColaSap.pedido.in_(numeros)))).all())
+    en_cola = dict((await db.execute(select(ColaSap.pedido, ColaSap.intentos)
+                                     .where(ColaSap.pedido.in_(numeros)))).all())
     tiendas = dict((await db.execute(select(Tienda.id, Tienda.nombre))).all())
 
     salida = []
@@ -187,6 +233,9 @@ async def a_esquemas(db: AsyncSession, pedidos: list[Pedido]) -> list[esquemas.P
             recibido=p.recibido.astimezone(TZ),
             fuera_de_horario=p.fuera_de_horario, almacen=p.almacen, lineas=mis_lineas, total=p.total,
             orden_sap=p.orden_sap, en_cola=p.numero in en_cola, factura=p.factura,
+            subtotal=p.subtotal, itbis=p.itbis, por_confirmar=sum(x.por_confirmar for x in mis_lineas),
+            sap_estado=_texto_sap(p, en_cola.get(p.numero)), entrega=p.entrega, forma_pago=p.forma_pago,
+            orden_compra=p.orden_compra,
             historial=[esquemas.EventoPedido(estado=e.estado, fecha=e.fecha.astimezone(TZ))
                        for e in eventos if e.pedido == p.numero],
         ))
@@ -211,6 +260,8 @@ async def _enviar(db: AsyncSession, fila: ColaSap) -> bool:
         fila.ultimo_error = str(e)
         fila.siguiente = momento + timedelta(seconds=min(60, 2**fila.intentos))
         db.add(IntegracionEvento(pedido=p.numero, fecha=momento, resultado="error", detalle=str(e)))
+        eventos.registrar(db, "sap", f"{p.id} no entró a SAP ({e}); reintento {fila.intentos + 1} en "
+                          f"{min(60, 2**fila.intentos)} s", destacado=fila.intentos == 1)
         await db.commit()
         return False
     p.orden_sap = numero
@@ -219,9 +270,11 @@ async def _enviar(db: AsyncSession, fila: ColaSap) -> bool:
     await db.delete(fila)
     db.add(IntegracionEvento(pedido=p.numero, fecha=momento, resultado="ok",
                              detalle=f"Orden de venta {numero}"))
+    eventos.registrar(db, "sap", f"{p.id} entró a SAP como orden de venta {numero}"
+                      + (f" después de {fila.intentos + 1} intentos" if fila.intentos else ""))
     # Tienda sin crédito: SAP factura de contado al recibir la orden, y paga antes del despacho.
     factura = None
-    if not (await db.get(Tienda, p.tienda_id)).plazo_dias and p.factura is None:
+    if p.forma_pago == "contado" and p.factura is None:
         factura = await facturacion.facturar_pedido(db, p)
     await db.commit()
     if factura:

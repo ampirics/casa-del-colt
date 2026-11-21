@@ -72,22 +72,22 @@ async def test_pago_con_tarjeta_aprobado(cliente, azul):
     f = (await pendientes(cliente))[-1]
     usado = (await cliente.pedir("GET", "/v1/cuenta/credito")).json()["usado"]
     pago = await pagar_con_tarjeta(cliente, [f["numero"]], f["saldo"])
-    assert (pago["id"], pago["estado"]) == ("PG-00091", "iniciado")
-    assert pago["pagina_de_pago"] == "http://localhost:4150/pagar/PG-00091"
+    assert pago["id"].startswith("PG-") and pago["estado"] == "iniciado"
+    assert pago["pagina_de_pago"] == f"http://localhost:4150/pagar/{pago['id']}"
 
-    pagina = await azul.get("/pagar/PG-00091")
+    pagina = await azul.get(f"/pagar/{pago['id']}")
     assert pagina.status_code == 200 and f["numero"] in pagina.text
     r = await en_la_pagina(azul, pago, APROBADA)
     assert "Transacción aprobada" in r.text and "Autorización" in r.text
 
-    assert (await cliente.pedir("GET", "/v1/pagos/PG-00091")).json()["estado"] == "aprobado"
+    assert (await cliente.pedir("GET", f"/v1/pagos/{pago['id']}")).json()["estado"] == "aprobado"
     assert f["numero"] not in [x["numero"] for x in await pendientes(cliente)]
     assert (await cliente.pedir("GET", "/v1/cuenta/credito")).json()["usado"] == pytest.approx(usado - f["saldo"])
 
     # Un segundo envío de la página no cobra ni cambia nada.
     r = await en_la_pagina(azul, pago, RECHAZADA)
     assert "Transacción aprobada" in r.text
-    assert (await cliente.pedir("GET", "/v1/pagos/PG-00091")).json()["estado"] == "aprobado"
+    assert (await cliente.pedir("GET", f"/v1/pagos/{pago['id']}")).json()["estado"] == "aprobado"
 
 
 async def test_rechazada_y_luego_otra_tarjeta(cliente, azul):

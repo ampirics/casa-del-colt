@@ -11,7 +11,24 @@ from lcdc_api import reloj
 from lcdc_api.config import get_settings
 from lcdc_api.db import sesiones
 from lcdc_api.pedidos import ErrorPedido, trabajar
-from lcdc_api.rutas import asistente, bo, carrito, catalogo, cuenta, demo, devoluciones, pagos, pedidos, sesion
+from lcdc_api.rutas import (
+    asistente,
+    bo,
+    carrito,
+    catalogo,
+    clientes,
+    consola,
+    cuenta,
+    demo,
+    devoluciones,
+    gestion,
+    operacion,
+    pagos,
+    pedidos,
+    registro,
+    sesion,
+    tienda,
+)
 
 
 @asynccontextmanager
@@ -31,7 +48,9 @@ app = FastAPI(title="LCDC Autopartes B2B", version="0.1.0", lifespan=vida)
 # Demo local: web, backoffice, consola y la app de Expo llaman desde otros puertos.
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 
-for r in (sesion, catalogo, carrito, pedidos, cuenta, pagos, devoluciones, asistente, bo, demo):
+RUTAS = (tienda, sesion, catalogo, carrito, pedidos, cuenta, pagos,
+         devoluciones, asistente, bo, operacion, gestion, clientes, registro, demo, consola)
+for r in RUTAS:
     app.include_router(r.router)
 
 

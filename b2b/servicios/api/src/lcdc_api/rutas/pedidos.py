@@ -1,12 +1,12 @@
-from typing import Annotated
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
-from sqlalchemy import delete, select
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from pydantic import BaseModel, Field
+from sqlalchemy import delete, func, select
 
 from lcdc_api import esquemas, pedidos
 from lcdc_api.auth import LCDC, TIENDA, Db, UsuarioLcdc, UsuarioTienda, con_rol
-from lcdc_api.modelos import LineaCarrito, Pedido, Usuario
+from lcdc_api.modelos import LineaCarrito, Pedido, PedidoLinea, Usuario
 
 router = APIRouter(prefix="/v1", tags=["pedidos"])
 
@@ -14,6 +14,9 @@ router = APIRouter(prefix="/v1", tags=["pedidos"])
 class NuevoPedido(BaseModel):
     canal: esquemas.Canal = "app"
     nota: str | None = None
+    entrega: Literal["ruta", "retiro"] = "ruta"
+    forma_pago: Literal["credito", "contado"] = "credito"
+    orden_compra: str | None = Field(default=None, max_length=40)
 
 
 class CambioEstado(BaseModel):
@@ -41,7 +44,8 @@ async def de_mi_tienda(u: UsuarioTienda, db: Db, estado: esquemas.EstadoPedido |
 async def enviar_carrito(u: UsuarioTienda, db: Db, datos: NuevoPedido | None = None):
     datos = datos or NuevoPedido()
     carrito = (await db.scalars(select(LineaCarrito).where(LineaCarrito.usuario == u.usuario))).all()
-    p = await pedidos.crear(db, u, datos.canal, [(x.codigo, x.cantidad) for x in carrito], datos.nota)
+    p = await pedidos.crear(db, u, datos.canal, [(x.codigo, x.cantidad) for x in carrito], datos.nota,
+                            entrega=datos.entrega, forma_pago=datos.forma_pago, orden_compra=datos.orden_compra)
     await db.execute(delete(LineaCarrito).where(LineaCarrito.usuario == u.usuario))
     await db.commit()
     # Primer intento ya; si SAP no responde, queda en la cola y el cliente lo ve "recibido".
@@ -59,16 +63,26 @@ async def detalle(id: str, db: Db, u: Annotated[Usuario, Depends(con_rol(*TIENDA
 
 
 @router.get("/bo/pedidos", response_model=list[esquemas.Pedido], tags=["backoffice"])
-async def bandeja(_: UsuarioLcdc, db: Db, canal: esquemas.Canal | None = None,
-                  estado: esquemas.EstadoPedido | None = None, fuera_de_horario: bool | None = None):
+async def bandeja(_: UsuarioLcdc, db: Db, response: Response, canal: esquemas.Canal | None = None,
+                  estado: esquemas.EstadoPedido | None = None, fuera_de_horario: bool | None = None,
+                  tienda: str | None = None, por_confirmar: bool | None = None,
+                  pagina: Annotated[int, Query(ge=1)] = 1, por_pagina: Annotated[int, Query(ge=1, le=200)] = 50):
+    """El total sin paginar va en el encabezado X-Total."""
     stmt = select(Pedido).order_by(Pedido.recibido.desc())
+    if tienda:
+        stmt = stmt.where(Pedido.tienda_id == tienda)
+    if por_confirmar is not None:
+        con = select(PedidoLinea.pedido).where(PedidoLinea.por_confirmar).scalar_subquery()
+        stmt = stmt.where(Pedido.numero.in_(con) if por_confirmar else Pedido.numero.not_in(con))
     if canal:
         stmt = stmt.where(Pedido.canal == canal)
     if estado:
         stmt = stmt.where(Pedido.estado == estado)
     if fuera_de_horario is not None:
         stmt = stmt.where(Pedido.fuera_de_horario == fuera_de_horario)
-    return await pedidos.a_esquemas(db, list(await db.scalars(stmt)))
+    response.headers["X-Total"] = str(await db.scalar(select(func.count()).select_from(stmt.subquery())))
+    pagina_stmt = stmt.offset((pagina - 1) * por_pagina).limit(por_pagina)
+    return await pedidos.a_esquemas(db, list(await db.scalars(pagina_stmt)))
 
 
 @router.post("/bo/pedidos/{id}/estado", response_model=esquemas.Pedido, tags=["backoffice"])

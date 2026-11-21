@@ -10,7 +10,7 @@ from lcdc_api.auth import Db, UsuarioTienda
 from lcdc_api.credito import disponible
 from lcdc_api.modelos import LineaCarrito, Regla, Tienda, Usuario
 from lcdc_api.pedidos import impuestos
-from lcdc_api.piezas import por_codigo, resumen
+from lcdc_api.piezas import por_codigo, precio, resumen
 
 router = APIRouter(prefix="/v1", tags=["carrito"])
 
@@ -35,7 +35,7 @@ async def armar(db: AsyncSession, u: Usuario) -> esquemas.Carrito:
     lineas, subtotal = [], Decimal(0)
     for f in filas:
         p, stock = piezas[f.codigo]
-        monto = p.precio * f.cantidad
+        monto = precio(p) * f.cantidad
         subtotal += monto
         lineas.append(esquemas.LineaCarrito(pieza=resumen(p, stock), cantidad=f.cantidad,
                                             subtotal=monto, por_confirmar=f.cantidad > stock))

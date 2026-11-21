@@ -8,13 +8,18 @@ import random
 from datetime import datetime, time, timedelta
 from decimal import Decimal
 
+from fpdf import FPDF
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from lcdc_api.config import get_settings
 from lcdc_api.modelos import (
     TZ,
+    Archivo,
     Demanda,
     Devolucion,
     Factura,
+    Notificacion,
+    Pago,
     Pedido,
     PedidoEvento,
     PedidoLinea,
@@ -33,6 +38,20 @@ NO_SE_VENDEN = [  # marcas que el Colt no trabaja: piden y no hay
     ("Correa de tiempo Kia Sportage 2019", ["nortenos", "nortenos", "santiago"]),
     ("Pastillas de freno Nissan Frontier 2018", ["kyp", "kyp"]),
 ]
+
+
+def _comprobante(monto: Decimal) -> bytes:
+    """Un comprobante de transferencia de ejemplo, para que el backoffice tenga qué mostrar."""
+    doc = FPDF(format=(105, 148))  # A6
+    doc.add_page()
+    doc.set_font("helvetica", "B", 12)
+    doc.cell(0, 8, "Banco de la demo", new_x="LMARGIN", new_y="NEXT")
+    doc.set_font("helvetica", "", 9)
+    for linea in ("Comprobante de transferencia (ejemplo)", "Origen: Repuestos Norteños · cta. ****4410",
+                  "Destino: La Casa del Colt, SRL · cta. 000-000000-0", f"Monto: RD$ {monto:,.2f}",
+                  "Referencia: 7781203"):
+        doc.cell(0, 6, linea, new_x="LMARGIN", new_y="NEXT")
+    return bytes(doc.output())
 
 
 def _cuando(dia: datetime, hora: int, minuto: int, ahora: datetime) -> datetime:
@@ -55,7 +74,8 @@ class Historia:
         itbis, total = impuestos(subtotal)
         p = Pedido(tienda_id=t.id, usuario=f"dueno@{t.id}.demo", canal=canal, estado=estado, recibido=cuando,
                    fuera_de_horario=es_fuera_de_horario(cuando), almacen="Duarte", nota=None,
-                   subtotal=subtotal, itbis=itbis, total=total)
+                   subtotal=subtotal, itbis=itbis, total=total, entrega="ruta",
+                   forma_pago="credito" if t.plazo_dias else "contado")
         self.db.add(p)
         await self.db.flush()
         self.db.add_all(PedidoLinea(pedido=p.numero, codigo=c, cantidad=n, precio=self.piezas[c].precio,
@@ -165,6 +185,42 @@ class Historia:
                                     tienda_id=rng.choice(["rap", "nortenos", "kyp"]),
                                     descripcion=self.piezas[codigo].nombre, codigo=codigo, en_catalogo=True))
 
+    async def pagos(self) -> None:
+        """Cada factura vieja se pagó; Norteños mandó una transferencia que falta validar (BO-22)."""
+        rng = random.Random("historia-pagos")
+        for f, _ in sorted(self.facturas, key=lambda x: x[0].numero):
+            if f.tipo != "factura" or f.saldo > 0:
+                continue
+            metodo = rng.choice(["tarjeta", "transferencia"])
+            self.db.add(Pago(tienda_id=f.tienda_id, usuario=f"dueno@{f.tienda_id}.demo", metodo=metodo,
+                             monto=f.monto, estado="aprobado", facturas=[f.numero], comprobante_url=None,
+                             creado=datetime.combine(f.fecha + timedelta(days=rng.randint(5, 25)), time(10), TZ),
+                             autorizacion=f"{rng.randint(0, 999999):06d}" if metodo == "tarjeta" else None,
+                             detalle="Aplicado en SAP"))
+        pendiente = next(f for f, _ in sorted(self.facturas, key=lambda x: x[0].fecha)
+                         if f.tienda_id == "nortenos" and f.tipo == "factura" and f.saldo > 0)
+        nombre = "comprobante-demo-nortenos.pdf"
+        self.db.add(Archivo(nombre=nombre, tipo="application/pdf", subido_por="dueno@nortenos.demo",
+                            datos=_comprobante(pendiente.saldo), fecha=self.ahora - timedelta(hours=3)))
+        self.db.add(Pago(tienda_id="nortenos", usuario="dueno@nortenos.demo", metodo="transferencia",
+                         monto=pendiente.saldo, estado="por_validar", facturas=[pendiente.numero],
+                         comprobante_url=f"{get_settings().API_URL}/v1/archivos/{nombre}",
+                         creado=self.ahora - timedelta(hours=3), autorizacion=None,
+                         detalle="Transferencia Banco de la demo · ref. 7781203"))
+
+    def avisos(self, ultimos: dict[str, tuple[Pedido, list]], numeros: dict[int, str]) -> None:
+        for tienda, (p, _) in ultimos.items():
+            cuando = p.recibido + timedelta(days=1)
+            self.db.add(Notificacion(tienda_id=tienda, tipo="factura_generada", titulo=f"Factura {numeros[p.numero]}",
+                                     texto=f"Por RD$ {p.total:,.2f} del pedido {p.id}.", fecha=cuando, leida=True,
+                                     ref_tipo="factura", ref_id=numeros[p.numero]))
+            self.db.add(Notificacion(tienda_id=tienda, tipo="pedido_entregado", titulo=f"{p.id} entregado",
+                                     texto="Recibiste tu pedido.", fecha=cuando, leida=True,
+                                     ref_tipo="pedido", ref_id=p.id))
+        self.db.add(Notificacion(tienda_id="rap", tipo="pedido_en_preparacion", titulo="Tu pedido de anoche va",
+                                 texto="Está en preparación en el almacén Duarte.",
+                                 fecha=self.ahora - timedelta(hours=1), leida=False, ref_tipo=None, ref_id=None))
+
     async def numerar(self) -> dict[int, str]:
         """Numera facturas y notas por fecha, como saldrían de SAP, y las enlaza con su pedido."""
         numeros = {}
@@ -192,3 +248,5 @@ async def sembrar_historia(db: AsyncSession, tiendas: list[Tienda], piezas: list
     numeros = await h.numerar()
     h.devoluciones(ultimos, numeros)
     h.demanda()
+    await h.pagos()
+    h.avisos(ultimos, numeros)

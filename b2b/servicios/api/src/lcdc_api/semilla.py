@@ -73,7 +73,10 @@ async def sembrar(db: AsyncSession, reiniciar: bool = False) -> bool:
 
     cuentas = leer("cuentas.json")
     clave = hash_clave(cuentas["clave_demo"])
-    db.add_all(Usuario(usuario=c["usuario"], clave_hash=clave, rol=c["rol"], tienda_id=c.get("tienda"))
+    telefonos = {t.id: t.telefono for t in tiendas}
+    db.add_all(Usuario(usuario=c["usuario"], clave_hash=clave, rol=c["rol"], tienda_id=c.get("tienda"),
+                       nombre=c.get("nombre"),
+                       telefono=telefonos.get(c.get("tienda")) if c["rol"] == "tienda-dueno" else None)
                for c in cuentas["cuentas"])
 
     leidas = catalogo.leer(s.CATALOGO_PATH)
