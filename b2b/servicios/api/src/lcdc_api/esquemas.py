@@ -766,3 +766,50 @@ class ArticuloSapDetalle(ArticuloSap):
     grupo: str
     almacenes: list[AlmacenSap]
     precios: list[PrecioLista]
+
+
+# --- WhatsApp -----------------------------------------------------------------------------------
+
+class BotonWa(BaseModel):
+    id: str
+    texto: str
+
+
+class OpcionWa(BaseModel):
+    id: str
+    titulo: str
+    detalle: str | None = None
+
+
+class ListaWa(BaseModel):
+    titulo: str
+    boton: str
+    opciones: list[OpcionWa]
+
+
+class TarjetaWa(BaseModel):
+    tipo: Literal["producto", "resumen", "pedido"]
+    datos: dict
+
+
+class EnlaceWa(BaseModel):
+    url: str
+    titulo: str
+
+
+class RespuestaWa(BaseModel):
+    texto: str
+    botones: list[BotonWa] | None = None
+    lista: ListaWa | None = None
+    tarjeta: TarjetaWa | None = None
+    enlace: EnlaceWa | None = None
+
+
+class RespuestasWa(BaseModel):
+    respuestas: list[RespuestaWa]
+
+
+class MensajeWa(RespuestaWa):
+    id: int
+    de: Literal["cliente", "bot"]
+    fecha: datetime

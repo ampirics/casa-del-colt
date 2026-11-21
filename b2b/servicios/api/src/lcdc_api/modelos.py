@@ -304,6 +304,28 @@ class Archivo(Base):
     fecha: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
+class WhatsappConversacion(Base):
+    """En qué paso del menú va cada número y lo que eligió."""
+
+    __tablename__ = "whatsapp_conversaciones"
+
+    telefono: Mapped[str] = mapped_column(String(10), primary_key=True)
+    paso: Mapped[str] = mapped_column(String(30))
+    datos: Mapped[dict] = mapped_column(JSON, default=dict)
+    actualizado: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class WhatsappMensaje(Base):
+    __tablename__ = "whatsapp_mensajes"
+
+    id: Mapped[int] = mapped_column(Identity(), primary_key=True)
+    telefono: Mapped[str] = mapped_column(String(10), index=True)
+    de: Mapped[str] = mapped_column(String(10))  # cliente o bot
+    texto: Mapped[str]
+    datos: Mapped[dict] = mapped_column(JSON, default=dict)  # botones, lista, tarjeta, enlace
+    fecha: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class Evento(Base):
     """Registro de eventos en vivo de la consola de la demo."""
 

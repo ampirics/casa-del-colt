@@ -28,6 +28,7 @@ from lcdc_api.rutas import (
     registro,
     sesion,
     tienda,
+    whatsapp,
 )
 
 
@@ -49,7 +50,7 @@ app = FastAPI(title="LCDC Autopartes B2B", version="0.1.0", lifespan=vida)
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 
 RUTAS = (tienda, sesion, catalogo, carrito, pedidos, cuenta, pagos,
-         devoluciones, asistente, bo, operacion, gestion, clientes, registro, demo, consola)
+         devoluciones, asistente, bo, operacion, gestion, clientes, registro, demo, consola, whatsapp)
 for r in RUTAS:
     app.include_router(r.router)
 

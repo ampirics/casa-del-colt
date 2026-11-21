@@ -1230,6 +1230,57 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ArticuloSapDetalle" }
+  /v1/whatsapp/mensajes:
+    post:
+      tags: [whatsapp]
+      security: []
+      summary: Un mensaje al bot de WhatsApp (SIM-WA). Solo con la consola de la demo encendida; el real llega por webhook.
+      description: >
+        Manda texto (lo que se escribe) o boton (el id de un botón o de una opción de lista de la respuesta anterior).
+        La tienda se reconoce por el teléfono; un número desconocido pasa por el registro con RNC.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [telefono]
+              properties:
+                telefono: { type: string, example: "8095550142" }
+                texto: { type: string, nullable: true, example: "LC101689 x4" }
+                boton: { type: string, nullable: true, example: "agregar:LC101689:4" }
+      responses:
+        "200":
+          description: Lo que contesta el bot, en orden
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  respuestas: { type: array, items: { $ref: "#/components/schemas/RespuestaWa" } }
+  /v1/whatsapp/conversaciones/{telefono}:
+    get:
+      tags: [whatsapp]
+      security: []
+      summary: La conversación de un número, para pintar el chat; con desde, solo lo nuevo
+      parameters:
+        - { name: telefono, in: path, required: true, schema: { type: string } }
+        - { name: desde, in: query, schema: { type: integer, default: 0 } }
+      responses:
+        "200":
+          description: Mensajes
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  allOf:
+                    - $ref: "#/components/schemas/RespuestaWa"
+                    - type: object
+                      properties:
+                        id: { type: integer }
+                        de: { type: string, enum: [cliente, bot] }
+                        fecha: { type: string, format: date-time }
 components:
   securitySchemes:
     token:
@@ -1899,3 +1950,24 @@ components:
             precios:
               type: array
               items: { type: object, properties: { lista: { type: string }, precio: { type: number } } }
+    RespuestaWa:
+      type: object
+      properties:
+        texto: { type: string }
+        botones:
+          type: array
+          items: { type: object, properties: { id: { type: string }, texto: { type: string } } }
+        lista:
+          type: object
+          properties:
+            titulo: { type: string }
+            boton: { type: string }
+            opciones:
+              type: array
+              items: { type: object, properties: { id: { type: string }, titulo: { type: string }, detalle: { type: string } } }
+        tarjeta:
+          type: object
+          properties:
+            tipo: { type: string, enum: [producto, resumen, pedido] }
+            datos: { type: object }
+        enlace: { type: object, properties: { url: { type: string }, titulo: { type: string } } }
