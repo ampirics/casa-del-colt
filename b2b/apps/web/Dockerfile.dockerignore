@@ -1,0 +1,13 @@
+**/node_modules
+**/.next
+**/.impeccable
+**/*.tsbuildinfo
+**/.env
+diseno
+docs
+servicios
+apps/movil
+apps/backoffice
+apps/demo
+apps/web/public/marca
+apps/web/src/datos/generado

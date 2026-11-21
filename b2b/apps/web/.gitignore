@@ -1,0 +1,4 @@
+public/marca/
+src/datos/generado/
+next-env.d.ts
+*.tsbuildinfo
