@@ -204,6 +204,7 @@ class SapOrden(Base):
     doc_num: Mapped[int] = mapped_column(Identity(start=500200), primary_key=True)
     num_at_card: Mapped[str] = mapped_column(String(30), unique=True)
     card_code: Mapped[str] = mapped_column(String(40))
+    vendedor: Mapped[str | None] = mapped_column(String(10))  # SalesPersonCode: a quién va la comisión
     fecha: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     comentarios: Mapped[str | None]
     lineas: Mapped[list[dict]] = mapped_column(JSON)

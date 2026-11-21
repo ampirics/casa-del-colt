@@ -16,6 +16,10 @@ services:
       AZUL_URL_PUBLICA: http://localhost:4150
       SMTP_HOST: correo
       SMTP_PORT: "1025"
+      MAILPIT_URL: http://correo:8025
+      PORTAL_URL: http://host.docker.internal:4110
+      BACKOFFICE_URL: http://host.docker.internal:4120
+      CONSOLA_URL: http://host.docker.internal:4130
     volumes:
       - ../frontend/assets/colt/productos.json:/catalogo/productos.json:ro
       - ./datos:/datos:ro
@@ -33,6 +37,11 @@ services:
     command: uvicorn lcdc_api.sap_simulado:app --host 0.0.0.0 --port 4140
     environment:
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-lcdc}:${POSTGRES_PASSWORD:-lcdc_demo}@db:5432/${POSTGRES_DB:-lcdc_b2b}
+      # Las pantallas de SAP facturan y mandan la factura por correo, con enlaces a la API.
+      API_URL: http://localhost:4100
+      SMTP_HOST: correo
+      SMTP_PORT: "1025"
+      FOTOS_URL: http://localhost:4180
     ports:
       - "4140:4140"
     depends_on:

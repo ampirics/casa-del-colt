@@ -1,4 +1,5 @@
 [
+  { "codigo": "1", "nombre": "Vendedor de planta", "ruta": "Mostrador Duarte", "telefono": "8095550300", "comision_pct": 1.0 },
   { "codigo": "5", "nombre": "Luis Almonte", "ruta": "Santiago norte", "telefono": "8095550301", "comision_pct": 2.5 },
   { "codigo": "6", "nombre": "Ana Taváres", "ruta": "Santiago sur", "telefono": "8095550302", "comision_pct": 2.5 },
   { "codigo": "7", "nombre": "José Peralta", "ruta": "Cibao central", "telefono": "8095550303", "comision_pct": 2.5 },

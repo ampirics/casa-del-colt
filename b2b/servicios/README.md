@@ -2,110 +2,159 @@
 
 Dueño: Emmanuel.
 
-API (4100, reemplaza al servidor falso), simulador de SAP con su puente (4140), simulador de Azul (4150), cola de pedidos, bot de preguntas predefinidas y envío de correo a la bandeja simulada (SMTP 4161). Base de datos en el 4170. Las 7 pantallas del simulador de SAP llevan el prefijo SIM-SAP.
+Todo el lado del servidor de la demo, en un solo paquete de Python (`servicios/api`, módulo `lcdc_api`) que corre en tres servicios de Docker:
+
+| Servicio | Puerto | Qué es |
+|---|---|---|
+| `api` | 4100 | La API de la plataforma, la cola de SAP, el bot de WhatsApp, el correo y la consola de la demo |
+| `sap` | 4140 | SAP Business One simulado: recibe órdenes de venta y tiene las 8 pantallas SIM-SAP |
+| `azul` | 4150 | Azul simulado: la página de pago con tarjeta |
+
+Además usa la base (4170), la bandeja de correo Mailpit (4160, SMTP 4161) y las fotos del catálogo (4180). `api-falsa` es el servidor falso del contrato: ya casi no recibe nada, solo lo que la API no tenga.
 
 Tecnología: Python 3.12 con FastAPI, SQLAlchemy y Alembic sobre PostgreSQL 16, igual que `backend/ora-core`.
 
-Detalle funcional en `docs/documento-360.md`; pantallas en `diseno/`.
+La forma de cada ruta está en `paquetes/contrato/openapi.yaml`, y las pruebas validan cada respuesta contra ese archivo. Con la API arriba, la documentación interactiva está en http://localhost:4100/docs.
 
-## API (`servicios/api`)
+## Levantar
 
-`docker compose up` desde `b2b/` la construye, aplica las migraciones, carga los datos si la base está vacía y la sirve en http://localhost:4100. La documentación interactiva está en http://localhost:4100/docs.
+`docker compose up` desde `b2b/` construye la imagen, aplica las migraciones, carga los datos si la base está vacía y sirve todo. La carpeta `frontend/assets/colt` tiene que estar en disco; si clonaste solo `b2b/`:
 
-### Qué responde la API real y qué el servidor falso
+```bash
+git sparse-checkout add frontend/assets/colt
+```
 
-Las rutas que la API todavía no tiene las pasa al servidor falso del contrato (servicio `api-falsa`), así los frontends siguen trabajando contra el 4100 sin cambiar nada. Esas respuestas llevan el encabezado `x-respuesta-falsa: 1`.
+Para volver a los datos del principio: la acción `reiniciar_datos` de la consola de la demo, o `uv run python -m lcdc_api.semilla --reiniciar`.
 
-| Ruta | Estado |
+## Cuentas
+
+Todas con la clave `Pista2026` (en `datos/cuentas.json`). La tienda también entra con su WhatsApp.
+
+| Cuenta | Para probar |
 |---|---|
-| `POST /v1/sesion` | Real |
-| `GET /v1/catalogo/categorias`, `vehiculos`, `piezas`, `piezas/{codigo}` | Real |
-| `GET /v1/carrito`, `PUT` y `DELETE /v1/carrito/lineas/{codigo}` | Real |
-| `POST /v1/pedidos/rapido/validar` | Real |
-| `GET /v1/cuenta/credito`, `GET /v1/cuenta/facturas` | Real |
-| `GET /v1/bo/reglas`, `PUT /v1/bo/reglas/{clave}` | Real |
-| `GET` y `POST /v1/pedidos`, `GET /v1/pedidos/{id}` | Real |
-| `GET /v1/bo/pedidos`, `POST /v1/bo/pedidos/{id}/estado` | Real |
-| `POST /v1/pagos`, `GET /v1/pagos/{id}` | Real |
-| `POST /v1/demo/acciones` | Real, menos `adelantar_reloj`, que responde `ok: false` |
-| Devoluciones, asistente, dashboard, demanda no atendida | Servidor falso |
+| `dueno@rap.demo` / `compras@rap.demo` | Crédito con poco disponible. El comprador no ve crédito, facturas ni pagos |
+| `dueno@nortenos.demo` | Disponible holgado; tiene un pedido esperando crédito y una transferencia por validar |
+| `dueno@santiago.demo` | Bloqueada por una factura de 75 días; lista de precios Mayoreo 3 (5 % más) |
+| `dueno@kyp.demo` | Sin crédito: SAP factura al recibir el pedido y se paga antes del despacho |
+| `ventas@`, `credito@`, `almacen@`, `gerencia@lcdc.demo` | Backoffice, cada uno con su rol |
+| `admin@ampirics.demo` | Consola de la demo |
 
-### Sesión
+Con la RNC de El Cibao (`102334561`) o Importadora Del Este (`130112238`) se prueba el registro de una tienda nueva.
 
-`POST /v1/sesion` devuelve un `token`. Las demás rutas lo piden en el encabezado `Authorization: Bearer <token>`. Cuentas y clave en `datos/cuentas.json`.
+## Sesión
 
-- Catálogo: con la regla `precios_visibles` en `solo_registrados` (por defecto), `piezas` y `piezas/{codigo}` piden sesión. `categorias` y `vehiculos` no.
-- Carrito y pedido rápido: dueño y comprador de la tienda.
-- Crédito y facturas: solo el dueño.
-- Reglas: las ve el personal del Colt; las cambian gerencia y el administrador de Ampirics.
-- Pedidos: la tienda ve los suyos; el Colt ve todos. Aprobar o rechazar por crédito: crédito y gerencia. Rechazar uno recibido: también ventas. Preparar, despachar y entregar: almacén y gerencia. El administrador de Ampirics puede todo.
-- Consola de la demo: solo el administrador de Ampirics.
+`POST /v1/sesion` devuelve un `token`; lo demás lo pide en `Authorization: Bearer <token>`. Lo que no pide sesión tiene `security: []` en el contrato: registro, categorías, vehículos, el selector de cuentas de la consola y el bot.
 
-### Pedidos y SAP
+## Qué hace la API
 
-`POST /v1/pedidos` convierte el carrito en pedido y lo vacía.
+Por pantalla, la ruta que la alimenta está en el contrato (cada `summary` nombra la pantalla). En resumen:
 
-- Tienda con crédito: si tiene facturas de más de 60 días (regla `bloqueo_por_atraso`) responde 423. Si el total pasa del disponible, queda `en_espera_de_credito` (o 409 con la regla `pedido_sobre_limite` en `bloquear`) y no va a SAP hasta que crédito lo apruebe.
-- Tienda sin crédito (KyP): no se revisa crédito. El pago antes del despacho llega con los pagos.
-- Usado = facturas con saldo + pedidos abiertos sin facturar. El que espera aprobación no cuenta.
-- La existencia se descuenta al pedir, primero de la Duarte, y vuelve si se rechaza.
-- Fuera de horario: domingo, o antes de las 8:00 o desde las 18:00 (hora de Santo Domingo).
+- **Catálogo:** búsqueda por código, referencia, descripción, vehículo, categoría y existencia. Precios según la lista de la tienda (regla `listas_de_precios`). Los precios piden sesión salvo con la regla `precios_visibles` en `publico`.
+- **Carrito y pedidos:** carrito, pedido rápido, repetir un pedido, sumar varias piezas, opciones de entrega y pago, y el pedido con todas las reglas de crédito:
+  - Bloqueo por atraso: responde 423.
+  - Pedido sobre el disponible: espera aprobación de crédito, o 409 con la regla `pedido_sobre_limite` en `bloquear`.
+  - Pedido que se lleva todo el stock de una pieza: espera a gerencia.
+  - Canales apagados: 409.
+  - Fuera de horario: domingo, o antes de las 8:00 o desde las 18:00.
+  - Contado: no se revisa crédito; SAP lo factura al recibirlo y no se despacha sin pagar.
+- **SAP:** cada pedido aprobado va a la cola y se manda como orden de venta con el vendedor de la tienda (o el de planta, según la regla `comision`). Si SAP no responde, se reintenta solo, cada vez más espaciado y hasta un minuto. Cada intento queda en la bitácora. El id del pedido viaja en `NumAtCard`, así un reintento no duplica la orden.
+- **Cuenta:** crédito, facturas con PDF firmado, detalle de factura con lo que se puede devolver, movimientos del mes con su PDF, inicio con compras frecuentes y alertas, avisos y perfil de la tienda.
+- **Pagos:** tarjeta por la página de Azul (la tarjeta nunca llega a la API) o transferencia con comprobante, que el Colt valida. Un pago aprobado baja el saldo de las facturas, la más vieja primero, y desbloquea la tienda si ya no le quedan facturas atrasadas.
+- **Devoluciones:** desde una factura, revisadas en el backoffice, con nota de crédito aplicada a la factura.
+- **Registro:** RNC de un cliente de SAP, código de 6 dígitos por WhatsApp y revisión del Colt (o alta automática con la regla `alta_de_clientes`). Al aprobarse, se crea el acceso y la tienda entra a la lista blanca.
+- **Asistente:** preguntas predefinidas por rol, con respuestas armadas sobre los datos. No hay IA.
+- **Backoffice:**
+  - Dashboard, bandeja y detalle de pedidos, aprobaciones, clientes y su ficha, solicitudes, usuarios.
+  - Pagos por validar, devoluciones, demanda no atendida (con envío a compras), reportes, catálogo de SAP, configuración de pagos.
+  - Bitácora de SAP con reintentos.
+- **Correo:** factura, nota de crédito y estado de cuenta mensual al dueño de la tienda, con el PDF, en la bandeja simulada.
 
-Cada pedido aprobado entra a la cola de SAP y se intenta enseguida. Si SAP no responde, el pedido queda `recibido` con `en_cola: true`, y la API lo reintenta en segundo plano cada vez más espaciado (hasta un minuto). Cuando SAP lo acepta, el pedido pasa a `aprobado` con su `orden_sap`. Cada intento queda en la bitácora de integración (tabla `integracion_eventos`). El pedido se manda con su id en `NumAtCard`, así un reintento nunca duplica la orden.
+## Bot de WhatsApp
 
-### SAP simulado (`lcdc_api.sap_simulado`, puerto 4140)
+`POST /v1/whatsapp/mensajes` con `telefono` y `texto` (lo escrito) o `boton` (el id de un botón u opción de la respuesta anterior). La tienda se reconoce por el teléfono. Un número desconocido pasa por el registro con RNC; uno conocido recibe el menú de SIM-WA-02:
 
-Recibe órdenes de venta con los nombres de campo de la Service Layer de SAP B1.
+- Consultar pieza por código, por ejemplo `LC101689 x4`, con sus alternativas.
+- Buscar por vehículo.
+- Repetir el último pedido.
+- Estado del pedido.
+- Estado de cuenta.
+- Hablar con el vendedor.
 
-| Ruta | Qué hace |
+Usa el mismo carrito y los mismos pedidos que la app. `GET /v1/whatsapp/conversaciones/{telefono}` devuelve el chat para pintarlo. Sin IA.
+
+## Consola de la demo
+
+Solo con `CONSOLA_DEMO=true`, que es el valor por defecto de la demo local y hay que apagar en cualquier otro lugar. Incluye:
+
+- Selector de cuenta sin clave.
+- Estado con el reloj de la demo, SAP y la cola.
+- Mapa del entorno.
+- Visor de la base, que solo muestra tablas sin claves.
+- Cola de SAP.
+- Bandeja de correo.
+- Eventos en vivo: pedir otra vez con `desde`.
+
+`POST /v1/demo/acciones`:
+
+| Acción | Qué hace |
 |---|---|
-| `POST /b1s/v1/Orders` | Crea la orden de venta. 503 si está apagado; si el `NumAtCard` ya existe, devuelve la misma |
-| `GET /b1s/v1/Orders` | Órdenes recibidas |
-| `GET` y `PUT /estado` | `{"en_linea": true}` o `false` |
+| `tumbar_sap` / `restaurar_sap` | Apaga o prende el SAP simulado; al prenderlo, entra lo que esperaba en la cola |
+| `pausar_cola` / `reanudar_cola` / `reintentar_cola` | Controla la cola de SAP |
+| `pedido_nocturno` | Un pedido por WhatsApp a las 11:42 de anoche |
+| `generar_factura` | SAP factura un pedido (`pedido`) o el más viejo de la `tienda` |
+| `emitir_nota_credito` | Nota de crédito por una devolución abierta (`devolucion`) o por una unidad de la última factura |
+| `enviar_estado_de_cuenta` | El estado de cuenta del mes por correo |
+| `adelantar_reloj` | Adelanta el reloj de la plataforma `minutos` (por defecto un día): vencimientos y bloqueos sin esperar |
+| `reiniciar_datos` | Vuelve a los datos del principio, también en SAP y Azul |
 
-Las 8 pantallas SIM-SAP todavía no están hechas.
+## SAP simulado (4140)
 
-### Facturas, notas de crédito y correo
+- **Service Layer:**
+  - `POST /b1s/v1/Orders`: crea la orden de venta. Responde 503 si está apagado; si el `NumAtCard` ya existe, devuelve la misma orden.
+  - `GET /b1s/v1/Orders`: las órdenes recibidas.
+  - `GET` y `PUT /estado`: prender y apagar SAP.
+- **Pantallas** (abrir http://localhost:4140):
 
-- `generar_factura` (consola de la demo, `tienda` por defecto `rap`): SAP factura el pedido más viejo de la tienda que ya entró a SAP. El crédito usado no cambia: el monto pasa del pedido a la factura.
-- `emitir_nota_credito`: devuelve una unidad de la primera línea de la última factura de un pedido y la aplica a su saldo.
-- La tienda sin crédito (KyP) se factura de contado en cuanto el pedido entra a SAP, y el almacén no puede despacharlo hasta que la factura esté pagada.
-- Cada factura y nota se le manda por correo al dueño de la tienda, con el PDF adjunto. Se ven en la bandeja simulada: http://localhost:4160. Si el correo no sale, la factura igual queda.
-- El campo `pdf` de cada factura es un enlace firmado (`/v1/facturas/{numero}.pdf?firma=…`): se abre sin sesión y no se puede adivinar. El PDF dice que es de la demo y no tiene valor fiscal.
+  | Pantalla | Qué tiene |
+  |---|---|
+  | SIM-SAP-01 | Inicio de sesión |
+  | SIM-SAP-02 | Órdenes de venta, con «Copiar a factura» |
+  | SIM-SAP-03 | Socios de negocios |
+  | SIM-SAP-04 | Artículos, con existencia comprometida y precios por lista |
+  | SIM-SAP-05 | Aprobaciones de borradores: autorizar o rechazar desde ahí |
+  | SIM-SAP-06 | Facturas, con «Enviar por correo» |
+  | SIM-SAP-07 | Notas de crédito |
+  | SIM-SAP-08 | Vendedores y comisiones del mes |
 
-### Pagos y Azul simulado (`lcdc_api.azul_simulado`, puerto 4150)
+  Los socios, artículos y vendedores salen de las mismas tablas que la plataforma, que en esta historia vienen de SAP. Los NCF (B01, B04) son de la demo.
 
-Solo el dueño de la tienda paga. Un pago abona una o varias facturas de su tienda; el monto puede ser parcial y no puede pasar del saldo.
+## Azul simulado (4150)
 
-- **Tarjeta:** `POST /v1/pagos` devuelve `pagina_de_pago`, que la app abre. La tarjeta se escribe ahí, nunca pasa por la API. La pasarela le avisa el resultado a la API por `POST /v1/azul/aviso`, firmado con `AZUL_SECRETO`. Un pago rechazado puede aprobarse con otra tarjeta; uno aprobado ya no cambia. Requiere la regla `pasarela_azul` encendida.
-- **Transferencia:** pide `comprobante_url` y queda `por_validar`. Todavía no hay ruta en el contrato para que el Colt la valide ni para subir la foto.
-- Al aprobarse, el pago baja el saldo de las facturas, la más vieja primero. Si a la tienda ya no le quedan facturas atrasadas, se desbloquea.
+`POST /sesiones` abre la página de pago; la app abre `pagina_de_pago`. El resultado se le avisa a la API en `POST /v1/azul/aviso`, firmado con `AZUL_SECRETO`.
 
 Tarjetas de prueba (cualquier vencimiento futuro y CVV):
 
 | Termina en | Resultado |
 |---|---|
 | 2231 | Aprobada |
-| 0051 | Rechazada, código 51 (fondos insuficientes) |
+| 0051 | Rechazada, código 51 |
 | 0010 | Pide la verificación del banco; cualquier código de 6 dígitos la aprueba |
 | Otra | Rechazada, código 05 |
 
-Cuentas para probar los tres casos de crédito: `dueno@rap.demo` (crédito con poco disponible), `dueno@santiago.demo` (bloqueada por atraso) y `dueno@kyp.demo` (sin crédito).
+## Datos
 
-### Datos
+- **Catálogo:** `frontend/assets/colt/productos.json`, 637 piezas. El vehículo y la categoría salen de la `ruta` del sitio y del nombre (`src/lcdc_api/catalogo.py`). Las existencias en Duarte y Santiago se generan con semilla fija.
+- **Historia:** tres meses de pedidos por tienda, los pedidos de hoy, facturas, pagos, devoluciones, demanda no atendida y avisos (`src/lcdc_api/historia.py`). Las facturas pendientes más los pedidos abiertos suman lo usado de cada tienda en `datos/tiendas.json`.
+- **Socios, vendedores y cuentas:** en `datos/`.
 
-- Catálogo: `frontend/assets/colt/productos.json`, 637 piezas (se quitan los certificados de regalo y los productos sin nombre). El vehículo y la categoría salen de la `ruta` del sitio y del nombre de la pieza (`src/lcdc_api/catalogo.py`).
-- Existencias en los almacenes Duarte y Santiago, generadas con semilla fija por código: siempre las mismas.
-- Facturas: las pendientes de cada tienda suman lo usado de su crédito. Santiago tiene una de más de 60 días.
-- Reglas: las 16 de la sección 8 del documento 360, con lo que dijo Luis por defecto.
+## Simulado y real
 
-La carpeta `frontend/assets/colt` tiene que estar en disco. Si clonaste solo `b2b/`:
+- **SAP:** `ADAPTADOR_SAP=simulado` es el único que existe. El real va por el puente dentro de la red del Colt.
+- **Azul:** el real cambia `AZUL_URL` y verifica la firma con el secreto de Azul.
+- **WhatsApp:** el real llega por el webhook de Meta a un adaptador que verifica la firma y llama al mismo bot.
+- **Correo:** cualquier SMTP.
 
-```bash
-git sparse-checkout add frontend/assets/colt
-```
-
-### Trabajar en la API
+## Trabajar en la API
 
 Hace falta [uv](https://docs.astral.sh/uv/). Desde `servicios/api`, con la base del compose arriba (`docker compose up -d db`):
 
@@ -114,9 +163,17 @@ uv sync
 uv run alembic upgrade head
 uv run python -m lcdc_api.semilla             # --reiniciar borra y vuelve a cargar
 uv run uvicorn lcdc_api.main:app --port 4100 --reload
+uv run uvicorn lcdc_api.sap_simulado:app --port 4140
+uv run uvicorn lcdc_api.azul_simulado:app --port 4150
 uv run pytest                                 # usa la base lcdc_b2b_prueba
+uv run ruff check src tests
 ```
 
-Las pruebas validan cada respuesta contra `paquetes/contrato/openapi.yaml`. Si una ruta devuelve otra forma, la prueba falla.
-
 Un cambio de tablas va con su migración: `uv run alembic revision --autogenerate -m "qué cambia"`.
+
+## Lo que queda fuera
+
+- **Adaptadores reales** de SAP, Azul y WhatsApp: no hay sistemas reales que conectar en la demo.
+- **Pagos por tarjeta en SAP:** se aplican a las facturas en la base de la plataforma, no como pago recibido en SAP.
+- **Pedidos del diseño sin regla en los documentos:** aprobar un pedido en parte, guardar el carrito para después, tarjetas guardadas, invitar usuarios desde la tienda, «olvidé mi contraseña», exportar a Excel y las ventas de calle de los vendedores.
+- **Horario de la tienda:** fijo en el código (`pedidos.py`); falta la pantalla de horarios en Configuración.

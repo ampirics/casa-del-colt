@@ -84,7 +84,8 @@ class Historia:
         self.db.add_all(PedidoEvento(pedido=p.numero, estado=e, fecha=cuando + d)
                         for e, d in zip(pasos, DESFASE, strict=False))
         if en_sap:
-            o = SapOrden(num_at_card=p.id, card_code=t.id, fecha=cuando, comentarios=f"Pedido B2B {p.id} · {canal}",
+            o = SapOrden(num_at_card=p.id, card_code=t.id, vendedor=t.vendedor, fecha=cuando,
+                         comentarios=f"Pedido B2B {p.id} · {canal}",
                          lineas=[{"ItemCode": c, "Quantity": n, "UnitPrice": float(self.piezas[c].precio),
                                   "WarehouseCode": "Duarte"} for c, n in items], total=total)
             self.db.add(o)

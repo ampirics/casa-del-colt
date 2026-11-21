@@ -32,7 +32,8 @@ ITBIS = Decimal("0.18")
 CENTAVO = Decimal("0.01")
 # shortcut: horario fijo de lunes a sábado; pasa a Configuración cuando exista la pantalla de horarios.
 ABRE, CIERRA = 8, 18
-ALMACEN_DESPACHO = "Duarte"  # regla "despacho": consolidado en la Duarte
+ALMACEN_DESPACHO = "Duarte"
+VENDEDOR_DE_PLANTA = "1"  # regla "despacho": consolidado en la Duarte
 
 
 class ErrorPedido(Exception):
@@ -247,8 +248,12 @@ async def a_esquemas(db: AsyncSession, pedidos: list[Pedido]) -> list[esquemas.P
 async def _enviar(db: AsyncSession, fila: ColaSap) -> bool:
     p = await db.get(Pedido, fila.pedido)
     lineas = await db.scalars(select(PedidoLinea).where(PedidoLinea.pedido == p.numero))
+    t = await db.get(Tienda, p.tienda_id)
+    # Regla "comisión": al vendedor asignado a la tienda o al vendedor de planta (código 1).
+    vendedor = t.vendedor if await _regla(db, "comision") == "vendedor_asignado" else VENDEDOR_DE_PLANTA
     orden = {
-        "CardCode": p.tienda_id, "NumAtCard": p.id, "DocDate": p.recibido.isoformat(), "Comments": p.nota,
+        "CardCode": p.tienda_id, "SalesPersonCode": vendedor, "NumAtCard": p.id,
+        "DocDate": p.recibido.isoformat(), "Comments": p.nota,
         "DocumentLines": [{"ItemCode": x.codigo, "Quantity": x.cantidad, "UnitPrice": float(x.precio),
                            "WarehouseCode": p.almacen} for x in lineas],
     }

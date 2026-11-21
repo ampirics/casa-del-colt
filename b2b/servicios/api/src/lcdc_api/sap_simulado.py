@@ -30,6 +30,7 @@ class LineaOrden(BaseModel):
 
 class Orden(BaseModel):
     CardCode: str
+    SalesPersonCode: str | None = None
     NumAtCard: str  # referencia del cliente: el id del pedido. Evita duplicar si se reintenta.
     DocDate: datetime
     Comments: str | None = None
@@ -47,6 +48,7 @@ async def _estado(db) -> SapEstado:
 
 def _salida(o: SapOrden) -> dict:
     return {"DocEntry": o.doc_num, "DocNum": o.doc_num, "NumAtCard": o.num_at_card, "CardCode": o.card_code,
+            "SalesPersonCode": o.vendedor,
             "DocDate": o.fecha.isoformat(), "Comments": o.comentarios, "DocTotal": float(o.total),
             "DocumentLines": o.lineas}
 
@@ -72,7 +74,8 @@ async def crear_orden(orden: Orden, db: Db, response: Response):
         response.status_code = 200
         return _salida(existente)
     lineas = [linea.model_dump() for linea in orden.DocumentLines]
-    o = SapOrden(num_at_card=orden.NumAtCard, card_code=orden.CardCode, fecha=orden.DocDate,
+    o = SapOrden(num_at_card=orden.NumAtCard, card_code=orden.CardCode, vendedor=orden.SalesPersonCode,
+                 fecha=orden.DocDate,
                  comentarios=orden.Comments, lineas=lineas,
                  total=sum(Decimal(str(x.UnitPrice)) * x.Quantity for x in orden.DocumentLines))
     db.add(o)
@@ -90,3 +93,9 @@ async def ordenes(db: Db):
 @app.get("/salud", include_in_schema=False)
 async def salud():
     return {"ok": True}
+
+
+# Las pantallas (SIM-SAP-01 a 08) van al final: usan rutas que no chocan con la Service Layer.
+from lcdc_api.sap_pantallas import router as pantallas  # noqa: E402
+
+app.include_router(pantallas)
