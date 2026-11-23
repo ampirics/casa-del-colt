@@ -451,7 +451,7 @@ export function SimuladorWhatsApp() {
   }
 
   const ultimoBot = [...conv.mensajes].reverse().find((m) => m.de === "bot")?.id;
-  const sugerencias = conv.paso === "rnc" ? ["131482075", "132901142"] : [];
+  const sugerencias = conv.paso === "rnc" ? ["131482075", "132901142"] : conv.paso === "cantidad" ? ["6", "12", "24"] : conv.mensajes.length === 0 ? ["Hola"] : [];
   const opcionesTienda = useMemo(
     () => [
       ...estado.clientes.filter((c) => c.piloto).map((c) => ({ id: c.id, texto: c.nombre, detalle: c.bloqueada ? "bloqueada por atraso" : c.limite === 0 ? "sin crédito" : "con crédito" })),
