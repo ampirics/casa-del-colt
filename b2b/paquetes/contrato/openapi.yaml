@@ -5,6 +5,9 @@ info:
   description: Contrato de la API de la demo. Versión inicial; se cambia por PR con aviso a los cuatro.
 servers:
   - url: http://localhost:4100
+# Todo pide sesión salvo POST /v1/sesion y lo que diga security: [] en la ruta.
+security:
+  - token: []
 tags:
   - name: sesion
   - name: catalogo
@@ -20,6 +23,7 @@ paths:
   /v1/sesion:
     post:
       tags: [sesion]
+      security: []
       summary: Iniciar sesión
       requestBody:
         required: true
@@ -41,6 +45,7 @@ paths:
   /v1/catalogo/categorias:
     get:
       tags: [catalogo]
+      security: []
       summary: Categorías
       responses:
         "200":
@@ -53,6 +58,7 @@ paths:
   /v1/catalogo/vehiculos:
     get:
       tags: [catalogo]
+      security: []
       summary: Marcas, modelos, años y motores para el selector de vehículo
       parameters:
         - { name: marca, in: query, schema: { type: string } }
@@ -75,6 +81,8 @@ paths:
     get:
       tags: [catalogo]
       summary: Buscar piezas
+      description: Pide sesión mientras la regla precios_visibles esté en solo_registrados. La búsqueda sin resultados de una tienda queda en la demanda no atendida.
+      security: [{ token: [] }, {}]
       parameters:
         - { name: q, in: query, description: "Código, referencia de fábrica o descripción", schema: { type: string } }
         - { name: vehiculo, in: query, description: "marca|modelo|año|motor", schema: { type: string, example: "Hyundai|Tucson|2016|2.0" } }
@@ -99,6 +107,7 @@ paths:
     get:
       tags: [catalogo]
       summary: Detalle de una pieza
+      security: [{ token: [] }, {}]
       parameters:
         - { name: codigo, in: path, required: true, schema: { type: string, example: LC101689 } }
       responses:
@@ -207,6 +216,9 @@ paths:
               properties:
                 canal: { type: string, enum: [app, web, whatsapp], example: app }
                 nota: { type: string }
+                entrega: { type: string, enum: [ruta, retiro], default: ruta }
+                forma_pago: { type: string, enum: [credito, contado], default: credito, description: "Con contado no se revisa crédito: SAP lo factura al recibirlo y se paga antes del despacho" }
+                orden_compra: { type: string, nullable: true, maxLength: 40 }
       responses:
         "201":
           description: Pedido recibido
@@ -251,6 +263,17 @@ paths:
                 type: array
                 items: { $ref: "#/components/schemas/Factura" }
   /v1/pagos:
+    get:
+      tags: [pagos]
+      summary: Pagos de la tienda (WEB-12)
+      parameters:
+        - { name: estado, in: query, schema: { type: string, enum: [iniciado, aprobado, rechazado, por_validar] } }
+      responses:
+        "200":
+          description: Lista
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/Pago" } }
     post:
       tags: [pagos]
       summary: Iniciar un pago con tarjeta o registrar una transferencia
@@ -322,6 +345,7 @@ paths:
     get:
       tags: [asistente]
       summary: Preguntas predefinidas según el rol
+      description: Las tiendas ven que-me-falta, donde-va-mi-pedido, cuanto-debo y banda-de-freno-lancer-2005; el Colt ve que-pidieron-anoche, clientes-que-dejaron y piezas-por-agotarse.
       responses:
         "200":
           description: Lista
@@ -351,12 +375,25 @@ paths:
                   texto: { type: string, example: Sueles pedir estas 4 piezas cada mes y no las has pedido en noviembre. }
                   piezas:
                     type: array
-                    items: { $ref: "#/components/schemas/PiezaResumen" }
-                  accion: { type: string, nullable: true, example: agregar_todo_al_carrito }
+                    items:
+                      allOf:
+                        - $ref: "#/components/schemas/PiezaResumen"
+                        - type: object
+                          properties:
+                            cantidad_sugerida: { type: integer, nullable: true, example: 4 }
+                            frecuencia: { type: string, nullable: true, example: "cada 30 días · 4 und." }
+                            ultimo_hace_dias: { type: integer, nullable: true, example: 34 }
+                  accion:
+                    type: string
+                    nullable: true
+                    description: "agregar_todo_al_carrito, pagar, ver_pedido:{id}, ver_catalogo:{vehiculo}, ver_demanda, ver_reportes"
+                    example: agregar_todo_al_carrito
   /v1/bo/dashboard:
     get:
       tags: [backoffice]
-      summary: Indicadores del día
+      summary: Indicadores del periodo
+      parameters:
+        - { name: periodo, in: query, schema: { type: string, enum: [hoy, ayer, 7dias, 30dias], default: hoy } }
       responses:
         "200":
           description: Dashboard
@@ -365,11 +402,15 @@ paths:
               schema:
                 type: object
                 properties:
-                  ventas_hoy: { type: number, example: 486320 }
+                  ventas_hoy: { type: number, description: Ventas del periodo, example: 486320 }
+                  pedidos: { type: integer, example: 42 }
                   fuera_de_horario: { type: integer, example: 14 }
+                  fuera_de_horario_monto: { type: number, example: 162400 }
                   en_espera_de_credito: { type: integer, example: 3 }
+                  en_espera_de_credito_monto: { type: number, example: 219520.9 }
                   devoluciones_abiertas: { type: integer, example: 5 }
-                  tiendas_activas: { type: integer, example: 4 }
+                  tiendas_activas: { type: integer, description: Con pedidos en los últimos 30 días, example: 4 }
+                  tiendas_piloto: { type: integer, example: 4 }
                   por_canal:
                     type: object
                     properties:
@@ -383,6 +424,7 @@ paths:
                       properties:
                         hora: { type: integer, example: 10 }
                         monto: { type: number, example: 64200 }
+                        fuera_de_horario: { type: boolean, example: false }
   /v1/bo/pedidos:
     get:
       tags: [backoffice]
@@ -391,10 +433,17 @@ paths:
         - { name: canal, in: query, schema: { type: string, enum: [app, web, whatsapp] } }
         - { name: estado, in: query, schema: { $ref: "#/components/schemas/EstadoPedido" } }
         - { name: fuera_de_horario, in: query, schema: { type: boolean } }
+        - { name: tienda, in: query, schema: { type: string } }
+        - { name: por_confirmar, in: query, description: Con líneas por confirmar, schema: { type: boolean } }
+        - { name: pagina, in: query, schema: { type: integer, default: 1 } }
+        - { name: por_pagina, in: query, schema: { type: integer, default: 50, maximum: 200 } }
+        - { name: formato, in: query, description: "csv: para abrir en Excel", schema: { type: string, enum: [json, csv], default: json } }
       responses:
         "200":
-          description: Lista
+          description: Lista. El total sin paginar va en el encabezado X-Total. Con formato=csv, todo sin paginar.
           content:
+            text/csv:
+              schema: { type: string }
             application/json:
               schema:
                 type: array
@@ -415,6 +464,11 @@ paths:
               properties:
                 estado: { $ref: "#/components/schemas/EstadoPedido" }
                 motivo: { type: string, nullable: true }
+                lineas:
+                  type: array
+                  nullable: true
+                  description: "Aprobar en parte: lo que sí se aprueba de cada línea (0 la quita). Solo al aprobar un pedido que espera aprobación."
+                  items: { type: object, properties: { codigo: { type: string }, cantidad: { type: integer, minimum: 0 } } }
       responses:
         "200":
           description: Pedido actualizado
@@ -425,10 +479,15 @@ paths:
     get:
       tags: [backoffice]
       summary: Piezas pedidas que no hay o no se venden
+      parameters:
+        - { name: periodo, in: query, schema: { type: string, enum: [hoy, ayer, 7dias, 30dias], default: 30dias } }
+        - { name: formato, in: query, description: "csv: para abrir en Excel", schema: { type: string, enum: [json, csv], default: json } }
       responses:
         "200":
           description: Lista
           content:
+            text/csv:
+              schema: { type: string }
             application/json:
               schema:
                 type: array
@@ -439,6 +498,9 @@ paths:
                     veces: { type: integer, example: 7 }
                     tiendas: { type: integer, example: 3 }
                     en_catalogo: { type: boolean, example: false }
+                    nombres_tiendas: { type: array, items: { type: string }, example: [Repuestos Rap, Repuestos Norteños] }
+                    ultima: { type: string, format: date-time }
+                    motivo: { type: string, enum: [sin_existencia, no_esta_en_catalogo] }
   /v1/bo/reglas:
     get:
       tags: [backoffice]
@@ -485,9 +547,12 @@ paths:
               properties:
                 accion:
                   type: string
-                  enum: [tumbar_sap, restaurar_sap, pedido_nocturno, adelantar_reloj, generar_factura, emitir_nota_credito, reiniciar_datos]
+                  enum: [tumbar_sap, restaurar_sap, pedido_nocturno, adelantar_reloj, generar_factura, emitir_nota_credito, reiniciar_datos, reintentar_cola, pausar_cola, reanudar_cola, enviar_estado_de_cuenta]
                   example: tumbar_sap
                 tienda: { type: string, nullable: true, example: rap }
+                pedido: { type: string, nullable: true, description: "generar_factura de ese pedido", example: P-26-10871 }
+                devolucion: { type: string, nullable: true, description: "emitir_nota_credito de esa devolución", example: D-00034 }
+                minutos: { type: integer, default: 1440, description: "adelantar_reloj: cuánto adelantar" }
       responses:
         "200":
           description: Hecho
@@ -498,7 +563,931 @@ paths:
                 properties:
                   ok: { type: boolean, example: true }
                   mensaje: { type: string, example: SAP simulado fuera de línea }
+  /v1/demo/cuentas:
+    get:
+      tags: [demo]
+      security: []
+      summary: Cuentas de prueba para el selector (DEMO-00). Solo con la consola de la demo encendida.
+      responses:
+        "200":
+          description: Lista
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/CuentaDemo" } }
+  /v1/demo/sesion:
+    post:
+      tags: [demo]
+      security: []
+      summary: Entrar con una cuenta de prueba sin clave. Solo con la consola de la demo encendida.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [usuario], properties: { usuario: { type: string, example: dueno@rap.demo } } }
+      responses:
+        "200":
+          description: Sesión iniciada
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Sesion" }
+        "404": { description: No es una cuenta de prueba }
+  /v1/demo/estado:
+    get:
+      tags: [demo]
+      summary: Reloj, SAP, cola y último evento (encabezado y panel de control)
+      responses:
+        "200":
+          description: Estado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EstadoDemo" }
+  /v1/demo/entorno:
+    get:
+      tags: [demo]
+      summary: Mapa del entorno con el estado de cada servicio (DEMO-01)
+      responses:
+        "200":
+          description: Servicios
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Entorno" }
+  /v1/demo/bd/tablas:
+    get:
+      tags: [demo]
+      summary: Tablas del visor de la base con su cantidad de filas (DEMO-03)
+      responses:
+        "200":
+          description: Lista
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/TablaDemo" } }
+  /v1/demo/bd/tablas/{nombre}:
+    get:
+      tags: [demo]
+      summary: Últimas filas de una tabla del visor
+      parameters:
+        - { name: nombre, in: path, required: true, schema: { type: string, example: pedidos } }
+        - { name: limite, in: query, schema: { type: integer, default: 20, maximum: 100 } }
+      responses:
+        "200":
+          description: Filas
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ConsultaDemo" }
+  /v1/demo/cola:
+    get:
+      tags: [demo]
+      summary: Cola de pedidos hacia SAP (DEMO-04)
+      responses:
+        "200":
+          description: Cola
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ColaDemo" }
+  /v1/demo/correos:
+    get:
+      tags: [demo]
+      summary: Correos de la bandeja simulada (DEMO-05)
+      parameters:
+        - { name: tienda, in: query, schema: { type: string, example: rap } }
+      responses:
+        "200":
+          description: Lista
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/CorreoDemo" } }
+  /v1/demo/eventos:
+    get:
+      tags: [demo]
+      summary: Registro de eventos (DEMO-07). Para seguir en vivo, pedir otra vez con desde igual al id más alto recibido.
+      parameters:
+        - { name: tipo, in: query, schema: { type: string, enum: [pedido, credito, almacen, sap, correo, pago, devolucion, regla, registro, whatsapp, demo] } }
+        - { name: desde, in: query, schema: { type: integer, default: 0 } }
+        - { name: limite, in: query, schema: { type: integer, default: 50, maximum: 200 } }
+      responses:
+        "200":
+          description: Lista, del más nuevo al más viejo
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/EventoDemo" } }
+  /v1/bo/contadores:
+    get:
+      tags: [backoffice]
+      summary: Contadores del menú lateral
+      responses:
+        "200":
+          description: Contadores
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Contadores" }
+  /v1/bo/sap/estado:
+    get:
+      tags: [backoffice]
+      summary: Estado de la conexión con SAP
+      responses:
+        "200":
+          description: Estado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SapBo" }
+  /v1/bo/pedidos/{id}:
+    get:
+      tags: [backoffice]
+      summary: Detalle del pedido con el crédito del cliente (BO-03)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Pedido
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PedidoBo" }
+  /v1/bo/aprobaciones:
+    get:
+      tags: [backoffice]
+      summary: Pedidos en espera de crédito con el contexto para decidir (BO-04)
+      responses:
+        "200":
+          description: Lista
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/Aprobacion" } }
+  /v1/bo/sap/bitacora:
+    get:
+      tags: [backoffice]
+      summary: Bitácora de integración con SAP (BO-14)
+      parameters:
+        - { name: pedido, in: query, schema: { type: string } }
+        - { name: formato, in: query, description: "csv: para abrir en Excel", schema: { type: string, enum: [json, csv], default: json } }
+      responses:
+        "200":
+          description: Bitácora
+          content:
+            text/csv:
+              schema: { type: string }
+            application/json:
+              schema: { $ref: "#/components/schemas/Bitacora" }
+  /v1/bo/sap/cola/reintentar:
+    post:
+      tags: [backoffice]
+      summary: Reintentar ya todo lo que está en la cola
+      responses:
+        "200":
+          description: Hecho
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Hecho" }
+  /v1/bo/pedidos/{id}/reintentar-sap:
+    post:
+      tags: [backoffice]
+      summary: Reintentar ya un pedido de la cola
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Hecho
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Hecho" }
+  /v1/registro/rnc:
+    post:
+      tags: [registro]
+      security: []
+      summary: Buscar el RNC entre los clientes del Colt (MOV-02)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [rnc], properties: { rnc: { type: string, example: "1-31-48207-5" } } }
+      responses:
+        "200":
+          description: Encontrado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RncEncontrado" }
+        "404": { description: No es cliente del Colt }
+  /v1/registro:
+    post:
+      tags: [registro]
+      security: []
+      summary: Pedir acceso; manda un código de 6 dígitos por WhatsApp (MOV-03)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [rnc, nombre, telefono]
+              properties:
+                rnc: { type: string }
+                nombre: { type: string, example: Ramón Rodríguez }
+                telefono: { type: string, example: "809-555-0142" }
+                correo: { type: string, nullable: true }
+                canal: { type: string, enum: [app, web, whatsapp], default: app }
+      responses:
+        "201":
+          description: Código enviado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CodigoEnviado" }
+  /v1/registro/{id}/reenviar:
+    post:
+      tags: [registro]
+      security: []
+      summary: Mandar otro código (un minuto después del anterior)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, example: SR-0391 } }
+      responses:
+        "200":
+          description: Código enviado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CodigoEnviado" }
+        "429": { description: Todavía no }
+  /v1/registro/{id}/verificar:
+    post:
+      tags: [registro]
+      security: []
+      summary: Verificar el código (MOV-04). Con la regla alta_de_clientes en automatica, queda aprobada.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [codigo], properties: { codigo: { type: string, example: "481927" } } }
+      responses:
+        "200":
+          description: Solicitud en revisión
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EstadoRegistro" }
+        "400": { description: Código incorrecto }
+        "410": { description: Código vencido }
+        "429": { description: Demasiados intentos }
+  /v1/registro/{id}:
+    get:
+      tags: [registro]
+      security: []
+      summary: Estado de la solicitud (MOV-05, MOV-24)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Estado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EstadoRegistro" }
+  /v1/bo/solicitudes:
+    get:
+      tags: [backoffice]
+      summary: Solicitudes de registro (BO-06)
+      parameters:
+        - { name: estado, in: query, schema: { type: string, enum: [en_revision, aprobada, rechazada], default: en_revision } }
+      responses:
+        "200":
+          description: Lista
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/SolicitudBo" } }
+  /v1/bo/solicitudes/{id}/estado:
+    post:
+      tags: [backoffice]
+      summary: Aprobar (crea el acceso y la pone en la lista blanca) o rechazar
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [estado]
+              properties:
+                estado: { type: string, enum: [aprobada, rechazada] }
+                motivo: { type: string, nullable: true }
+                tipo: { type: string, nullable: true }
+                lista_precios: { type: string, nullable: true, enum: [Mayoreo 2, Mayoreo 3, Taller 1, Detalle] }
+                vendedor: { type: string, nullable: true, description: Código del vendedor }
+                limite: { type: number, nullable: true }
+                piloto: { type: boolean, default: true }
+      responses:
+        "200":
+          description: Solicitud
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SolicitudBo" }
+  /v1/bo/clientes:
+    get:
+      tags: [backoffice]
+      summary: Clientes (BO-05)
+      parameters:
+        - { name: estado, in: query, schema: { type: string, enum: [activo, bloqueado, pendiente, sin_acceso] } }
+        - { name: piloto, in: query, schema: { type: boolean } }
+        - { name: vendedor, in: query, schema: { type: string } }
+        - { name: tipo, in: query, schema: { type: string } }
+        - { name: lista_precios, in: query, schema: { type: string } }
+        - { name: formato, in: query, description: "csv: para abrir en Excel", schema: { type: string, enum: [json, csv], default: json } }
+      responses:
+        "200":
+          description: Lista
+          content:
+            text/csv:
+              schema: { type: string }
+            application/json:
+              schema: { $ref: "#/components/schemas/Clientes" }
+  /v1/bo/clientes/{id}:
+    get:
+      tags: [backoffice]
+      summary: Ficha del cliente (BO-07)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, example: rap } }
+      responses:
+        "200":
+          description: Ficha
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Ficha" }
+    patch:
+      tags: [backoffice]
+      summary: Cambiar lista blanca, bloqueo, límite, tipo, lista de precios o vendedor
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                piloto: { type: boolean }
+                bloqueada: { type: boolean }
+                limite: { type: number }
+                tipo: { type: string }
+                lista_precios: { type: string }
+                vendedor: { type: string }
+      responses:
+        "200":
+          description: Ficha
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Ficha" }
+  /v1/bo/usuarios:
+    get:
+      tags: [backoffice]
+      summary: Usuarios y roles (BO-13)
+      responses:
+        "200":
+          description: Usuarios
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Usuarios" }
+    post:
+      tags: [backoffice]
+      summary: Crear un usuario del Colt
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [usuario, nombre, rol]
+              properties:
+                usuario: { type: string, format: email }
+                nombre: { type: string }
+                rol: { type: string, enum: [lcdc-ventas, lcdc-credito, lcdc-almacen, lcdc-gerencia] }
+      responses:
+        "201":
+          description: Creado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UsuarioCorto" }
+  /v1/bo/usuarios/{usuario}:
+    patch:
+      tags: [backoffice]
+      summary: Cambiar el rol o desactivar
+      parameters:
+        - { name: usuario, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, properties: { rol: { type: string }, activo: { type: boolean } } }
+      responses:
+        "200":
+          description: Usuario
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UsuarioCorto" }
+  /v1/tienda:
+    get:
+      tags: [cuenta]
+      summary: Perfil de la tienda, sus usuarios y su vendedor (MOV-21)
+      responses:
+        "200":
+          description: Perfil
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PerfilTienda" }
+  /v1/inicio:
+    get:
+      tags: [cuenta]
+      summary: Todo lo del inicio (MOV-06, WEB-03). credito y alerta solo vienen para el dueño; ultimo_pedido, si hay.
+      responses:
+        "200":
+          description: Inicio
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Inicio" }
+  /v1/carrito/lineas:
+    post:
+      tags: [carrito]
+      summary: Sumar varias piezas al carrito (pedido rápido, "agregar todo" del asistente)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [lineas]
+              properties:
+                lineas:
+                  type: array
+                  items: { type: object, properties: { codigo: { type: string }, cantidad: { type: integer, minimum: 1 } } }
+      responses:
+        "200":
+          description: Carrito
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Carrito" }
+  /v1/pedidos/opciones:
+    get:
+      tags: [pedidos]
+      summary: Entregas y formas de pago para el checkout (WEB-08)
+      responses:
+        "200":
+          description: Opciones
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OpcionesPedido" }
+  /v1/pedidos/{id}/repetir:
+    post:
+      tags: [pedidos]
+      summary: Sumar al carrito las líneas de un pedido anterior
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Carrito
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Carrito" }
+  /v1/notificaciones:
+    get:
+      tags: [cuenta]
+      summary: Avisos de la tienda (MOV-20)
+      responses:
+        "200":
+          description: Lista
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/NotificacionTienda" } }
+  /v1/notificaciones/leidas:
+    post:
+      tags: [cuenta]
+      summary: Marcar como leídas (sin ids, todas)
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, properties: { ids: { type: array, nullable: true, items: { type: integer } } } }
+      responses:
+        "200":
+          description: Las que quedan sin leer
+          content:
+            application/json:
+              schema: { type: object, properties: { sin_leer: { type: integer } } }
+  /v1/archivos:
+    post:
+      tags: [archivos]
+      summary: Subir la foto de un comprobante o de una devolución (JPG, PNG, WebP o PDF, hasta 5 MB)
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { type: object, required: [archivo], properties: { archivo: { type: string, format: binary } } }
+      responses:
+        "201":
+          description: La dirección para comprobante_url o foto_url
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ArchivoSubido" }
+        "413": { description: Pasa de 5 MB }
+        "415": { description: Tipo no permitido }
+  /v1/cuenta/facturas/{numero}:
+    get:
+      tags: [cuenta]
+      summary: Factura con sus líneas y cuánto se puede devolver (MOV-18)
+      parameters:
+        - { name: numero, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Factura
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FacturaDetalle" }
+  /v1/cuenta/movimientos:
+    get:
+      tags: [cuenta]
+      summary: Movimientos del mes y el PDF del estado de cuenta (WEB-11)
+      parameters:
+        - { name: mes, in: query, schema: { type: string, example: "2026-11" } }
+      responses:
+        "200":
+          description: Estado de cuenta
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EstadoDeCuenta" }
+  /v1/pagos/datos-transferencia:
+    get:
+      tags: [pagos]
+      summary: La cuenta del Colt para transferencias (MOV-17b)
+      responses:
+        "200":
+          description: Datos
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DatosTransferencia" }
+  /v1/catalogo/demanda:
+    post:
+      tags: [catalogo]
+      summary: Avisar al vendedor de algo que no está en el catálogo (MOV-25)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [q], properties: { q: { type: string }, vehiculo: { type: string, nullable: true } } }
+      responses:
+        "200":
+          description: Hecho
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Hecho" }
+  /v1/bo/pagos:
+    get:
+      tags: [backoffice]
+      summary: Pagos por validar u otros (BO-22)
+      parameters:
+        - { name: estado, in: query, schema: { type: string, enum: [iniciado, aprobado, rechazado, por_validar], default: por_validar } }
+      responses:
+        "200":
+          description: Lista
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/PagoBo" } }
+  /v1/bo/pagos/{id}/estado:
+    post:
+      tags: [backoffice]
+      summary: Validar (aplica a las facturas) o rechazar una transferencia
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [estado], properties: { estado: { type: string, enum: [aprobado, rechazado] }, motivo: { type: string, nullable: true } } }
+      responses:
+        "200":
+          description: Pago
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PagoBo" }
+  /v1/bo/config/pagos:
+    get:
+      tags: [backoffice]
+      summary: Pasarelas y cuenta de transferencias (BO-21). Se encienden con PUT /v1/bo/reglas/pasarela_azul y pasarela_cardnet.
+      responses:
+        "200":
+          description: Configuración
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ConfigPagos" }
+  /v1/bo/devoluciones:
+    get:
+      tags: [backoffice]
+      summary: Bandeja de devoluciones (BO-09)
+      parameters:
+        - { name: estado, in: query, schema: { type: string, enum: [abiertas, recibida, en_revision, nota_emitida, rechazada], default: abiertas } }
+      responses:
+        "200":
+          description: Lista
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/DevolucionBo" } }
+  /v1/bo/devoluciones/{id}/estado:
+    post:
+      tags: [backoffice]
+      summary: Revisar, aceptar con nota de crédito o rechazar
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [decision], properties: { decision: { type: string, enum: [en_revision, nota_credito, rechazar] }, motivo: { type: string, nullable: true } } }
+      responses:
+        "200":
+          description: Devolución
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DevolucionBo" }
+  /v1/bo/demanda-no-atendida/enviar-a-compras:
+    post:
+      tags: [backoffice]
+      summary: Mandar por correo a compras lo de los últimos 30 días
+      responses:
+        "200":
+          description: Hecho
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Hecho" }
+  /v1/bo/reportes:
+    get:
+      tags: [backoffice]
+      summary: Reportes (BO-11)
+      parameters:
+        - { name: periodo, in: query, schema: { type: string, enum: [mes, trimestre], default: mes } }
+        - { name: formato, in: query, description: "csv: para abrir en Excel", schema: { type: string, enum: [json, csv], default: json } }
+      responses:
+        "200":
+          description: Reportes. Con formato=csv, los productos más vendidos.
+          content:
+            text/csv:
+              schema: { type: string }
+            application/json:
+              schema: { $ref: "#/components/schemas/Reportes" }
+  /v1/bo/catalogo/piezas:
+    get:
+      tags: [backoffice]
+      summary: Catálogo de SAP, solo lectura (BO-08)
+      parameters:
+        - { name: q, in: query, schema: { type: string } }
+        - { name: pagina, in: query, schema: { type: integer, default: 1 } }
+      responses:
+        "200":
+          description: Artículos
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CatalogoSap" }
+  /v1/bo/catalogo/piezas/{codigo}:
+    get:
+      tags: [backoffice]
+      summary: Artículo de SAP con existencia comprometida y precios por lista
+      parameters:
+        - { name: codigo, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Artículo
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ArticuloSapDetalle" }
+  /v1/whatsapp/mensajes:
+    post:
+      tags: [whatsapp]
+      security: []
+      summary: Un mensaje al bot de WhatsApp (SIM-WA). Solo con la consola de la demo encendida; el real llega por webhook.
+      description: >
+        Manda texto (lo que se escribe) o boton (el id de un botón o de una opción de lista de la respuesta anterior).
+        La tienda se reconoce por el teléfono; un número desconocido pasa por el registro con RNC.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [telefono]
+              properties:
+                telefono: { type: string, example: "8095550142" }
+                texto: { type: string, nullable: true, example: "LC101689 x4" }
+                boton: { type: string, nullable: true, example: "agregar:LC101689:4" }
+      responses:
+        "200":
+          description: Lo que contesta el bot, en orden
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  respuestas: { type: array, items: { $ref: "#/components/schemas/RespuestaWa" } }
+  /v1/whatsapp/conversaciones/{telefono}:
+    get:
+      tags: [whatsapp]
+      security: []
+      summary: La conversación de un número, para pintar el chat; con desde, solo lo nuevo
+      parameters:
+        - { name: telefono, in: path, required: true, schema: { type: string } }
+        - { name: desde, in: query, schema: { type: integer, default: 0 } }
+      responses:
+        "200":
+          description: Mensajes
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  allOf:
+                    - $ref: "#/components/schemas/RespuestaWa"
+                    - type: object
+                      properties:
+                        id: { type: integer }
+                        de: { type: string, enum: [cliente, bot] }
+                        fecha: { type: string, format: date-time }
+  /v1/carrito/guardados:
+    get:
+      tags: [carrito]
+      summary: Piezas guardadas para después (MOV-11)
+      responses:
+        "200":
+          description: Lista
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/Guardada" } }
+  /v1/carrito/lineas/{codigo}/guardar:
+    post:
+      tags: [carrito]
+      summary: Sacar la pieza del carrito y guardarla para después
+      parameters:
+        - { name: codigo, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Carrito
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Carrito" }
+  /v1/carrito/guardados/{codigo}/mover:
+    post:
+      tags: [carrito]
+      summary: Volver a poner en el carrito una pieza guardada
+      parameters:
+        - { name: codigo, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Carrito
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Carrito" }
+  /v1/carrito/guardados/{codigo}:
+    delete:
+      tags: [carrito]
+      summary: Quitar una pieza guardada
+      parameters:
+        - { name: codigo, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Las que quedan
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/Guardada" } }
+  /v1/tienda/usuarios:
+    post:
+      tags: [cuenta]
+      summary: El dueño da acceso a un comprador de su tienda (MOV-21)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [nombre, telefono]
+              properties:
+                nombre: { type: string }
+                telefono: { type: string }
+                correo: { type: string, nullable: true }
+      responses:
+        "201":
+          description: Creado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UsuarioCorto" }
+  /v1/tienda/usuarios/{usuario}:
+    patch:
+      tags: [cuenta]
+      summary: Desactivar o volver a activar un comprador
+      parameters:
+        - { name: usuario, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [activo], properties: { activo: { type: boolean } } }
+      responses:
+        "200":
+          description: Usuario
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UsuarioCorto" }
+  /v1/sesion/recuperar:
+    post:
+      tags: [sesion]
+      security: []
+      summary: Olvidé mi contraseña. Manda un código; responde igual exista o no el usuario.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [usuario], properties: { usuario: { type: string, description: Correo o WhatsApp } } }
+      responses:
+        "200":
+          description: Enviado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Recuperacion" }
+  /v1/sesion/restablecer:
+    post:
+      tags: [sesion]
+      security: []
+      summary: Crear la clave nueva con el código. Devuelve la sesión.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [usuario, codigo, clave]
+              properties:
+                usuario: { type: string }
+                codigo: { type: string }
+                clave: { type: string, minLength: 8 }
+      responses:
+        "200":
+          description: Sesión iniciada
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Sesion" }
+        "400": { description: Código incorrecto }
+        "410": { description: Código vencido }
+  /v1/sesion/clave:
+    post:
+      tags: [sesion]
+      summary: Cambiar la clave
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [actual, nueva], properties: { actual: { type: string }, nueva: { type: string, minLength: 8 } } }
+      responses:
+        "200":
+          description: Hecho
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Hecho" }
+  /v1/pagos/tarjetas:
+    get:
+      tags: [pagos]
+      summary: Tarjetas que la tienda guardó en Azul al pagar (MOV-40). Solo marca y 4 últimos.
+      responses:
+        "200":
+          description: Lista
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/TarjetaGuardada" } }
+  /v1/pagos/tarjetas/{token}:
+    delete:
+      tags: [pagos]
+      summary: Olvidar una tarjeta guardada
+      parameters:
+        - { name: token, in: path, required: true, schema: { type: string } }
+      responses:
+        "204": { description: Borrada }
+  /v1/bo/config/horario:
+    get:
+      tags: [backoffice]
+      summary: Horario de atención (Configuración). Lo de fuera se marca fuera de horario.
+      responses:
+        "200":
+          description: Horario
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Horario" }
+    put:
+      tags: [backoffice]
+      summary: Cambiar el horario (gerencia)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Horario" }
+      responses:
+        "200":
+          description: Horario
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Horario" }
 components:
+  securitySchemes:
+    token:
+      type: http
+      scheme: bearer
+      description: El token de POST /v1/sesion, en Authorization Bearer.
   schemas:
     Sesion:
       type: object
@@ -592,8 +1581,15 @@ components:
         lineas:
           type: array
           items: { $ref: "#/components/schemas/LineaCarrito" }
+        subtotal: { type: number, example: 30100 }
+        itbis: { type: number, example: 5418 }
         total: { type: number, example: 35518 }
+        por_confirmar: { type: integer, description: Líneas por confirmar, example: 1 }
+        sap_estado: { type: string, example: "OV 500214", description: "OV n, En cola · reintento n, Borrador · aprobación de crédito, Sin enviar" }
         orden_sap: { type: string, nullable: true, example: "500214" }
+        entrega: { type: string, enum: [ruta, retiro] }
+        forma_pago: { type: string, enum: [credito, contado] }
+        orden_compra: { type: string, nullable: true }
         en_cola: { type: boolean, example: false }
         factura: { type: string, nullable: true, example: F-0045120 }
         historial:
@@ -632,6 +1628,9 @@ components:
         estado: { type: string, enum: [iniciado, aprobado, rechazado, por_validar], example: iniciado }
         pagina_de_pago: { type: string, nullable: true, example: "http://localhost:4150/pagar/PG-00091" }
         facturas: { type: array, items: { type: string }, example: [F-0045120] }
+        fecha: { type: string, format: date-time }
+        autorizacion: { type: string, nullable: true }
+        detalle: { type: string, nullable: true, description: El motivo del rechazo o cómo se aplicó }
     Devolucion:
       type: object
       properties:
@@ -642,6 +1641,8 @@ components:
         motivo: { type: string, example: No corresponde a la versión del vehículo }
         estado: { type: string, enum: [recibida, en_revision, nota_emitida, rechazada], example: en_revision }
         nota_credito: { type: string, nullable: true }
+        fecha: { type: string, format: date-time }
+        foto_url: { type: string, nullable: true }
     Regla:
       type: object
       properties:
@@ -651,3 +1652,547 @@ components:
         opciones: { type: array, items: { type: string }, example: ["on", "off"] }
         valor: { type: string, example: "on" }
         dias: { type: integer, nullable: true, example: 60 }
+    Hecho:
+      type: object
+      properties:
+        ok: { type: boolean }
+        mensaje: { type: string }
+    CuentaDemo:
+      type: object
+      properties:
+        usuario: { type: string, example: dueno@rap.demo }
+        rol: { type: string, example: tienda-dueno }
+        tienda: { type: string, nullable: true, example: Repuestos Rap }
+        descripcion: { type: string }
+    EstadoSap:
+      type: object
+      properties:
+        estado: { type: string, enum: [en_linea, lento, caido] }
+        latencia_ms: { type: integer, nullable: true }
+    EstadoDemo:
+      type: object
+      properties:
+        reloj: { type: string, format: date-time }
+        adelanto_minutos: { type: integer }
+        sap: { $ref: "#/components/schemas/EstadoSap" }
+        cola: { type: integer }
+        cola_pausada: { type: boolean }
+        cola_desde: { type: string, format: date-time, nullable: true }
+        ultimo_evento: { type: string, nullable: true }
+    Servicio:
+      type: object
+      properties:
+        clave: { type: string }
+        nombre: { type: string }
+        detalle: { type: string }
+        estado: { type: string, enum: [ok, lento, caido] }
+        latencia_ms: { type: integer, nullable: true }
+    Entorno:
+      type: object
+      properties:
+        colt: { type: array, items: { $ref: "#/components/schemas/Servicio" } }
+        ampirics: { type: array, items: { $ref: "#/components/schemas/Servicio" } }
+    TablaDemo:
+      type: object
+      properties:
+        nombre: { type: string }
+        filas: { type: integer }
+    ConsultaDemo:
+      type: object
+      properties:
+        consulta: { type: string }
+        columnas: { type: array, items: { type: string } }
+        filas: { type: array, items: { type: array, items: { type: string, nullable: true } } }
+    ColaDemo:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              pedido: { type: string }
+              tienda: { type: string }
+              entro: { type: string, format: date-time }
+              intentos: { type: integer }
+              proximo_intento: { type: string, format: date-time }
+              espera_s: { type: integer }
+              ultimo_error: { type: string, nullable: true }
+        pausada: { type: boolean }
+        enviados_por_hora:
+          type: array
+          items: { type: object, properties: { hora: { type: integer }, cantidad: { type: integer } } }
+    CorreoDemo:
+      type: object
+      properties:
+        id: { type: string }
+        de: { type: string }
+        para: { type: array, items: { type: string } }
+        asunto: { type: string }
+        resumen: { type: string }
+        fecha: { type: string, format: date-time }
+        adjuntos: { type: integer }
+        url: { type: string, description: Para abrirlo en la bandeja simulada }
+    EventoDemo:
+      type: object
+      properties:
+        id: { type: integer }
+        hora: { type: string, format: date-time }
+        tipo: { type: string }
+        texto: { type: string }
+        destacado: { type: boolean }
+    Contadores:
+      type: object
+      properties:
+        pedidos_hoy: { type: integer }
+        por_aprobar: { type: integer }
+        solicitudes: { type: integer }
+        devoluciones: { type: integer }
+        pagos_por_validar: { type: integer }
+    SapBo:
+      type: object
+      properties:
+        estado: { type: string, enum: [en_linea, lento, caido] }
+        latencia_ms: { type: integer, nullable: true }
+        en_cola: { type: integer }
+        ultima_respuesta: { type: string, format: date-time, nullable: true }
+    PedidoBo:
+      allOf:
+        - $ref: "#/components/schemas/Pedido"
+        - type: object
+          properties:
+            cliente:
+              type: object
+              properties:
+                id: { type: string }
+                nombre: { type: string }
+                codigo_sap: { type: string, example: C-00418 }
+                tipo: { type: string, example: Mayorista A }
+                lista_precios: { type: string, example: Mayoreo 2 }
+                vendedor: { type: string, example: Luis Almonte }
+            credito:
+              type: object
+              properties:
+                limite: { type: number }
+                saldo: { type: number }
+                este_pedido: { type: number, description: Solo si espera aprobación de crédito }
+                exceso: { type: number }
+                vencido: { type: number }
+                facturas_vencidas: { type: integer }
+            existencia_duarte: { type: object, additionalProperties: { type: integer }, description: Código de pieza a cantidad en la Duarte }
+            nota: { type: string, nullable: true }
+            motivo: { type: string, nullable: true }
+    Aprobacion:
+      type: object
+      properties:
+        pedido: { type: string }
+        tienda: { type: string }
+        ciudad: { type: string }
+        vendedor: { type: string }
+        canal: { type: string, enum: [app, web, whatsapp] }
+        recibido: { type: string, format: date-time }
+        total: { type: number }
+        limite: { type: number }
+        saldo: { type: number }
+        uso_pct: { type: number, description: "Saldo más el pedido, sobre el límite" }
+        vencidas: { type: integer }
+        vencido_monto: { type: number }
+        alerta: { type: string, nullable: true, example: "F-0045012 cumple 60 días el 27/11" }
+    Bitacora:
+      type: object
+      properties:
+        enviados_hoy: { type: integer }
+        errores_hoy: { type: integer }
+        en_cola: { type: integer }
+        tiempo_medio_s: { type: integer, nullable: true }
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: integer }
+              hora: { type: string, format: date-time }
+              pedido: { type: string }
+              operacion: { type: string }
+              documento: { type: string, nullable: true }
+              intentos: { type: integer }
+              resultado: { type: string, enum: [ok, error] }
+              mensaje: { type: string }
+    VendedorCorto:
+      type: object
+      properties:
+        nombre: { type: string, example: Luis Almonte }
+        telefono: { type: string }
+        ruta: { type: string, example: Santiago norte }
+    RncEncontrado:
+      type: object
+      properties:
+        rnc: { type: string }
+        razon_social: { type: string }
+        estado_dgii: { type: string }
+        direccion: { type: string }
+        ciudad: { type: string }
+        codigo_cliente: { type: string }
+        vendedor: { $ref: "#/components/schemas/VendedorCorto" }
+        ya_tiene_acceso: { type: boolean }
+    CodigoEnviado:
+      type: object
+      properties:
+        solicitud: { type: string, example: SR-0391 }
+        codigo_enviado_a: { type: string, example: "809-•••-0142" }
+        vence_en_seg: { type: integer, example: 300 }
+        reenviar_en_seg: { type: integer, example: 60 }
+        codigo_demo: { type: string, nullable: true, description: Solo con la consola de la demo encendida }
+    EstadoRegistro:
+      type: object
+      properties:
+        solicitud: { type: string }
+        estado: { type: string, enum: [codigo_pendiente, en_revision, aprobada, rechazada] }
+        tienda: { type: string }
+        recibida: { type: string, format: date-time }
+        vendedor: { $ref: "#/components/schemas/VendedorCorto" }
+        historial:
+          type: array
+          items:
+            type: object
+            properties:
+              paso: { type: string, enum: [enviada, dgii, credito, acceso] }
+              fecha: { type: string, format: date-time, nullable: true }
+              detalle: { type: string }
+    SolicitudBo:
+      type: object
+      properties:
+        id: { type: string }
+        nombre: { type: string }
+        telefono: { type: string }
+        correo: { type: string, nullable: true }
+        canal: { type: string }
+        fecha: { type: string, format: date-time }
+        estado: { type: string }
+        rnc: { type: string }
+        rnc_verificado: { type: boolean }
+        razon_social: { type: string }
+        codigo_cliente: { type: string }
+        direccion: { type: string }
+        usuario_nuevo: { type: string }
+    Clientes:
+      type: object
+      properties:
+        total: { type: integer }
+        piloto: { type: integer }
+        solicitudes: { type: integer }
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string }
+              nombre: { type: string }
+              codigo_sap: { type: string }
+              ciudad: { type: string }
+              tipo: { type: string }
+              lista_precios: { type: string }
+              vendedor: { type: string }
+              limite: { type: number }
+              estado: { type: string, enum: [activo, bloqueado, pendiente, sin_acceso] }
+              piloto: { type: boolean }
+    UsuarioCorto:
+      type: object
+      properties:
+        usuario: { type: string }
+        nombre: { type: string, nullable: true }
+        rol: { type: string }
+        telefono: { type: string, nullable: true }
+        activo: { type: boolean }
+        ultimo_acceso: { type: string, format: date-time, nullable: true }
+    Ficha:
+      type: object
+      properties:
+        id: { type: string }
+        nombre: { type: string }
+        rnc: { type: string }
+        codigo_sap: { type: string }
+        direccion: { type: string }
+        ciudad: { type: string }
+        telefono: { type: string }
+        tipo: { type: string }
+        lista_precios: { type: string }
+        piloto: { type: boolean }
+        bloqueada: { type: boolean, description: Marcada a mano en SAP }
+        estado: { type: string }
+        credito: { $ref: "#/components/schemas/Credito" }
+        vencido: { type: number }
+        vendedor: { $ref: "#/components/schemas/VendedorCorto" }
+        comision_pct: { type: number }
+        usuarios: { type: array, items: { $ref: "#/components/schemas/UsuarioCorto" } }
+        ultimos_pedidos:
+          type: array
+          items: { type: object, properties: { id: { type: string }, recibido: { type: string, format: date-time }, canal: { type: string }, total: { type: number }, estado: { type: string } } }
+        facturas_abiertas:
+          type: array
+          items:
+            allOf:
+              - $ref: "#/components/schemas/Factura"
+              - type: object
+                properties:
+                  dias: { type: integer }
+                  alerta: { type: string, nullable: true, example: bloquea el 27/11 }
+    Usuarios:
+      type: object
+      properties:
+        roles:
+          type: array
+          items: { type: object, properties: { rol: { type: string }, nombre: { type: string }, descripcion: { type: string }, usuarios: { type: integer } } }
+        items: { type: array, items: { $ref: "#/components/schemas/UsuarioCorto" } }
+    PerfilTienda:
+      type: object
+      properties:
+        nombre: { type: string }
+        rnc: { type: string }
+        codigo_cliente: { type: string }
+        tipo: { type: string }
+        lista_precios: { type: string }
+        direccion: { type: string }
+        ciudad: { type: string }
+        telefono: { type: string }
+        usuarios: { type: array, items: { $ref: "#/components/schemas/UsuarioCorto" } }
+        vendedor: { $ref: "#/components/schemas/VendedorCorto" }
+    Inicio:
+      type: object
+      properties:
+        tienda:
+          type: object
+          properties:
+            id: { type: string }
+            nombre: { type: string }
+            ciudad: { type: string }
+            codigo_cliente: { type: string }
+            vendedor: { $ref: "#/components/schemas/VendedorCorto" }
+        credito: { $ref: "#/components/schemas/Credito" }  # no viene para el comprador
+        ultimo_pedido: { $ref: "#/components/schemas/Pedido" }  # no viene si la tienda no tiene pedidos
+        comprar_de_nuevo: { type: array, items: { $ref: "#/components/schemas/PiezaResumen" } }
+        frecuentes:
+          type: array
+          items:
+            type: object
+            properties:
+              pieza: { $ref: "#/components/schemas/PiezaResumen" }
+              frecuencia: { type: string, example: "cada 30 días · 4 und." }
+              cantidad_habitual: { type: integer }
+              ultimo_hace_dias: { type: integer }
+        alerta:
+          type: object
+          nullable: true
+          properties:
+            factura: { type: string }
+            fecha_bloqueo: { type: string, format: date }
+            monto: { type: number }
+            ya_bloquea: { type: boolean }
+        notificaciones_sin_leer: { type: integer }
+    OpcionesPedido:
+      type: object
+      properties:
+        entregas: { type: array, items: { $ref: "#/components/schemas/Opcion" } }
+        formas_pago: { type: array, items: { $ref: "#/components/schemas/Opcion" } }
+    Opcion:
+      type: object
+      properties:
+        id: { type: string, example: ruta }
+        nombre: { type: string }
+        detalle: { type: string }
+        costo: { type: number }
+        requiere_aprobacion: { type: boolean }
+    NotificacionTienda:
+      type: object
+      properties:
+        id: { type: integer }
+        tipo: { type: string, example: factura_generada }
+        titulo: { type: string }
+        texto: { type: string }
+        fecha: { type: string, format: date-time }
+        leida: { type: boolean }
+        ref: { type: object, nullable: true, properties: { tipo: { type: string }, id: { type: string } } }
+    ArchivoSubido:
+      type: object
+      properties:
+        url: { type: string }
+        tipo: { type: string }
+        bytes: { type: integer }
+    FacturaDetalle:
+      allOf:
+        - $ref: "#/components/schemas/Factura"
+        - type: object
+          properties:
+            pedido: { type: string, nullable: true }
+            dias: { type: integer }
+            lineas:
+              type: array
+              items:
+                type: object
+                properties:
+                  pieza: { $ref: "#/components/schemas/PiezaResumen" }
+                  cantidad: { type: integer }
+                  precio: { type: number }
+                  devolvible: { type: integer }
+    EstadoDeCuenta:
+      type: object
+      properties:
+        tienda: { type: string }
+        mes: { type: string, example: "2026-11" }
+        nombre_mes: { type: string, example: noviembre 2026 }
+        movimientos:
+          type: array
+          items:
+            type: object
+            properties:
+              fecha: { type: string, format: date }
+              tipo: { type: string, enum: [factura, nota_credito, pago] }
+              documento: { type: string }
+              debito: { type: number }
+              credito: { type: number }
+        total_debitos: { type: number }
+        total_creditos: { type: number }
+        saldo_actual: { type: number }
+        pdf: { type: string }
+    DatosTransferencia:
+      type: object
+      properties:
+        banco: { type: string }
+        tipo_cuenta: { type: string }
+        cuenta: { type: string }
+        titular: { type: string }
+        rnc: { type: string }
+    PagoBo:
+      allOf:
+        - $ref: "#/components/schemas/Pago"
+        - type: object
+          properties:
+            tienda: { type: string }
+            enviado_por: { type: string }
+            comprobante_url: { type: string, nullable: true }
+            saldo_facturas: { type: number }
+            facturas_detalle:
+              type: array
+              items: { type: object, properties: { numero: { type: string }, dias: { type: integer }, saldo: { type: number } } }
+    ConfigPagos:
+      type: object
+      properties:
+        pasarelas:
+          type: array
+          items:
+            type: object
+            properties:
+              clave: { type: string, description: La regla que la enciende }
+              nombre: { type: string }
+              activa: { type: boolean }
+              modo: { type: string }
+              estado: { type: string }
+              ultima_transaccion: { type: string, format: date-time, nullable: true }
+        transferencias: { type: boolean }
+        cuenta: { $ref: "#/components/schemas/DatosTransferencia" }
+    DevolucionBo:
+      allOf:
+        - $ref: "#/components/schemas/Devolucion"
+        - type: object
+          properties:
+            tienda: { type: string }
+            fecha_factura: { type: string, format: date }
+            pieza: { $ref: "#/components/schemas/PiezaResumen" }
+            cantidad_facturada: { type: integer }
+            nota_preview:
+              type: object
+              properties:
+                subtotal: { type: number }
+                itbis: { type: number }
+                total: { type: number }
+                factura: { type: string }
+    Reportes:
+      type: object
+      properties:
+        periodo: { type: string }
+        top_productos:
+          type: array
+          items: { type: object, properties: { codigo: { type: string }, nombre: { type: string }, monto: { type: number }, unidades: { type: integer } } }
+        top_clientes:
+          type: array
+          items: { type: object, properties: { cliente: { type: string }, pedidos: { type: integer }, venta: { type: number }, canal: { type: string } } }
+        pedidos_por_hora:
+          type: array
+          items: { type: object, properties: { hora: { type: integer }, promedio: { type: number }, fuera_de_horario: { type: integer } } }
+        pct_fuera_de_horario: { type: number }
+        clientes_inactivos:
+          type: array
+          items: { type: object, properties: { cliente: { type: string }, ultimo_pedido: { type: string, format: date-time }, dias: { type: integer }, promedio_mes: { type: number }, vendedor: { type: string } } }
+    CatalogoSap:
+      type: object
+      properties:
+        total: { type: integer }
+        sincronizado: { type: string, format: date-time }
+        items: { type: array, items: { $ref: "#/components/schemas/ArticuloSap" } }
+    ArticuloSap:
+      type: object
+      properties:
+        codigo: { type: string }
+        nombre: { type: string }
+        marca: { type: string }
+        referencia: { type: string }
+        vehiculo: { type: string, nullable: true }
+        existencia: { type: integer }
+        foto: { type: string, nullable: true }
+    ArticuloSapDetalle:
+      allOf:
+        - $ref: "#/components/schemas/ArticuloSap"
+        - type: object
+          properties:
+            grupo: { type: string }
+            almacenes:
+              type: array
+              items: { type: object, properties: { almacen: { type: string }, en_stock: { type: integer }, comprometido: { type: integer }, disponible: { type: integer } } }
+            precios:
+              type: array
+              items: { type: object, properties: { lista: { type: string }, precio: { type: number } } }
+    RespuestaWa:
+      type: object
+      properties:
+        texto: { type: string }
+        botones:
+          type: array
+          items: { type: object, properties: { id: { type: string }, texto: { type: string } } }
+        lista:
+          type: object
+          properties:
+            titulo: { type: string }
+            boton: { type: string }
+            opciones:
+              type: array
+              items: { type: object, properties: { id: { type: string }, titulo: { type: string }, detalle: { type: string } } }
+        tarjeta:
+          type: object
+          properties:
+            tipo: { type: string, enum: [producto, resumen, pedido] }
+            datos: { type: object }
+        enlace: { type: object, properties: { url: { type: string }, titulo: { type: string } } }
+    Guardada:
+      type: object
+      properties:
+        pieza: { $ref: "#/components/schemas/PiezaResumen" }
+        cantidad: { type: integer }
+    Recuperacion:
+      type: object
+      properties:
+        mensaje: { type: string }
+        codigo_demo: { type: string, nullable: true, description: Solo con la consola de la demo encendida }
+    TarjetaGuardada:
+      type: object
+      properties:
+        id: { type: string }
+        marca: { type: string, example: Visa }
+        ultimos4: { type: string, example: "2231" }
+        vence: { type: string, example: "08/27" }
+        titular: { type: string, nullable: true }
+    Horario:
+      type: object
+      properties:
+        dias: { type: array, items: { type: integer, minimum: 0, maximum: 6 }, description: "0 = lunes … 6 = domingo", example: [0, 1, 2, 3, 4, 5] }
+        abre: { type: integer, example: 8 }
+        cierra: { type: integer, example: 18 }

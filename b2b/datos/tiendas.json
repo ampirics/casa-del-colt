@@ -1,6 +1,14 @@
 [
-  { "id": "rap", "nombre": "Repuestos Rap", "ciudad": "Santiago", "limite": 350000, "usado": 267600, "plazo_dias": 30, "bloqueada": false },
-  { "id": "nortenos", "nombre": "Repuestos Norteños", "ciudad": "Santiago", "limite": 250000, "usado": 96300, "plazo_dias": 30, "bloqueada": false },
-  { "id": "santiago", "nombre": "Repuestos y Accesorios Santiago", "ciudad": "Santiago", "limite": 400000, "usado": 388900, "plazo_dias": 30, "bloqueada": true },
-  { "id": "kyp", "nombre": "Repuestos KyP", "ciudad": "Santo Domingo", "limite": 0, "usado": 0, "plazo_dias": 0, "bloqueada": false }
+  { "id": "rap", "nombre": "Repuestos Rap", "ciudad": "Santiago", "limite": 350000, "usado": 267600, "plazo_dias": 30, "bloqueada": false, "piloto": true,
+    "rnc": "131482075", "codigo_sap": "C-00418", "telefono": "8095550142", "direccion": "Av. Estrella Sadhalá 42, Santiago", "tipo": "Mayorista A", "lista_precios": "Mayoreo 2", "vendedor": "5" },
+  { "id": "nortenos", "nombre": "Repuestos Norteños", "ciudad": "Santiago", "limite": 250000, "usado": 96300, "plazo_dias": 30, "bloqueada": false, "piloto": true,
+    "rnc": "131550213", "codigo_sap": "C-00422", "telefono": "8095550187", "direccion": "Calle del Sol 118, Santiago", "tipo": "Mayorista A", "lista_precios": "Mayoreo 2", "vendedor": "6" },
+  { "id": "santiago", "nombre": "Repuestos y Accesorios Santiago", "ciudad": "Santiago", "limite": 400000, "usado": 388900, "plazo_dias": 30, "bloqueada": true, "piloto": true,
+    "rnc": "130908761", "codigo_sap": "C-00377", "telefono": "8295550110", "direccion": "Av. 27 de Febrero 301, Santiago", "tipo": "Mayorista B", "lista_precios": "Mayoreo 3", "vendedor": "5" },
+  { "id": "kyp", "nombre": "Repuestos KyP", "ciudad": "Santo Domingo", "limite": 0, "usado": 0, "plazo_dias": 0, "bloqueada": false, "piloto": true,
+    "rnc": "101773452", "codigo_sap": "C-00512", "telefono": "8495550163", "direccion": "Av. Duarte 210, Santo Domingo", "tipo": "Contado", "lista_precios": "Mayoreo 2", "vendedor": "8" },
+  { "id": "cibao", "nombre": "Auto Repuestos El Cibao", "ciudad": "La Vega", "limite": 150000, "usado": 0, "plazo_dias": 30, "bloqueada": false, "piloto": false,
+    "rnc": "102334561", "codigo_sap": "C-00291", "telefono": "8095550199", "direccion": "Calle Restauración 15, La Vega", "tipo": "Mayorista B", "lista_precios": "Mayoreo 3", "vendedor": "7" },
+  { "id": "este", "nombre": "Importadora Del Este", "ciudad": "La Romana", "limite": 300000, "usado": 0, "plazo_dias": 30, "bloqueada": false, "piloto": false,
+    "rnc": "130112238", "codigo_sap": "C-00305", "telefono": "8095550121", "direccion": "Av. Libertad 77, La Romana", "tipo": "Mayorista A", "lista_precios": "Mayoreo 2", "vendedor": "10" }
 ]

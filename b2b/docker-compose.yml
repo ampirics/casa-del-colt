@@ -8,9 +8,19 @@ services:
       CATALOGO_PATH: /catalogo/productos.json
       DATOS_DIR: /datos
       FOTOS_URL: http://localhost:4180
+      FOTOS_URL_INTERNA: http://fotos
       MOCK_URL: http://api-falsa:4100
       ADAPTADOR_SAP: ${ADAPTADOR_SAP:-simulado}
       SAP_URL: http://sap:4140
+      API_URL: http://localhost:4100
+      AZUL_URL: http://azul:4150
+      AZUL_URL_PUBLICA: http://localhost:4150
+      SMTP_HOST: correo
+      SMTP_PORT: "1025"
+      MAILPIT_URL: http://correo:8025
+      PORTAL_URL: http://host.docker.internal:4110
+      BACKOFFICE_URL: http://host.docker.internal:4120
+      CONSOLA_URL: http://host.docker.internal:4130
     volumes:
       - ../frontend/assets/colt/productos.json:/catalogo/productos.json:ro
       - ./datos:/datos:ro
@@ -28,8 +38,26 @@ services:
     command: uvicorn lcdc_api.sap_simulado:app --host 0.0.0.0 --port 4140
     environment:
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-lcdc}:${POSTGRES_PASSWORD:-lcdc_demo}@db:5432/${POSTGRES_DB:-lcdc_b2b}
+      # Las pantallas de SAP facturan y mandan la factura por correo, con enlaces a la API.
+      API_URL: http://localhost:4100
+      SMTP_HOST: correo
+      SMTP_PORT: "1025"
+      FOTOS_URL: http://localhost:4180
     ports:
       - "4140:4140"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # Azul simulado: la página de pago con tarjeta. Avisa el resultado a la API, firmado.
+  azul:
+    build: ./servicios/api
+    command: uvicorn lcdc_api.azul_simulado:app --host 0.0.0.0 --port 4150
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-lcdc}:${POSTGRES_PASSWORD:-lcdc_demo}@db:5432/${POSTGRES_DB:-lcdc_b2b}
+      AVISO_URL: http://api:4100/v1/azul/aviso
+    ports:
+      - "4150:4150"
     depends_on:
       db:
         condition: service_healthy

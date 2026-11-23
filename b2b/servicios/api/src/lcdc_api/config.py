@@ -16,8 +16,27 @@ class Settings(BaseSettings):
     CATALOGO_PATH: Path = _B2B.parent / "frontend/assets/colt/productos.json"
     DATOS_DIR: Path = _B2B / "datos"
     FOTOS_URL: str = "http://localhost:4180"
+    # Para revisar desde adentro de Docker que el servicio de fotos responde (mapa del entorno).
+    FOTOS_URL_INTERNA: str | None = None
     ADAPTADOR_SAP: str = "simulado"
     SAP_URL: str = "http://localhost:4140"
+    # Dirección pública de la API, para los enlaces de los PDF.
+    API_URL: str = "http://localhost:4100"
+    # Azul simulado: la API le habla por AZUL_URL; el navegador abre AZUL_URL_PUBLICA.
+    AZUL_URL: str = "http://localhost:4150"
+    AZUL_URL_PUBLICA: str = "http://localhost:4150"
+    # El simulador avisa a la API del resultado en AVISO_URL, firmado con AZUL_SECRETO.
+    AVISO_URL: str = "http://localhost:4100/v1/azul/aviso"
+    AZUL_SECRETO: str = "azul-demo-no-es-secreto"
+    # Consola de la demo: selector de cuenta sin clave. Solo para la demo local; apagar fuera de ella.
+    CONSOLA_DEMO: bool = True
+    MAILPIT_URL: str = "http://localhost:4160"
+    PORTAL_URL: str = "http://localhost:4110"
+    BACKOFFICE_URL: str = "http://localhost:4120"
+    CONSOLA_URL: str = "http://localhost:4130"
+    SMTP_HOST: str = "localhost"
+    SMTP_PORT: int = 4161
+    CORREO_REMITENTE: str = "La Casa del Colt <facturacion@lcdc.demo>"
     # La API reintenta la cola de SAP en segundo plano. Las pruebas la apagan y la corren a mano.
     COLA_ACTIVA: bool = True
     # Servidor falso del contrato: responde las rutas que la API real aún no tiene.

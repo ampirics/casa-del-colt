@@ -5,12 +5,12 @@ from pydantic import BaseModel, Field
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from lcdc_api import esquemas
+from lcdc_api import demanda, esquemas
 from lcdc_api.auth import Db, UsuarioTienda
 from lcdc_api.credito import disponible
 from lcdc_api.modelos import LineaCarrito, Regla, Tienda, Usuario
 from lcdc_api.pedidos import impuestos
-from lcdc_api.piezas import por_codigo, resumen
+from lcdc_api.piezas import por_codigo, precio, resumen
 
 router = APIRouter(prefix="/v1", tags=["carrito"])
 
@@ -35,7 +35,7 @@ async def armar(db: AsyncSession, u: Usuario) -> esquemas.Carrito:
     lineas, subtotal = [], Decimal(0)
     for f in filas:
         p, stock = piezas[f.codigo]
-        monto = p.precio * f.cantidad
+        monto = precio(p) * f.cantidad
         subtotal += monto
         lineas.append(esquemas.LineaCarrito(pieza=resumen(p, stock), cantidad=f.cantidad,
                                             subtotal=monto, por_confirmar=f.cantidad > stock))
@@ -87,10 +87,12 @@ async def validar(datos: PedidoRapido, u: UsuarioTienda, db: Db):
         if encontrada is None:
             salida.append(esquemas.LineaValidada(codigo=linea.codigo, cantidad=linea.cantidad,
                                                  resultado="no_existe"))
+            demanda.registrar(db, u.tienda_id, f"Código {linea.codigo.strip()}")
             continue
         p, stock = encontrada
         salida.append(esquemas.LineaValidada(
             codigo=p.codigo, cantidad=linea.cantidad, pieza=resumen(p, stock),
             resultado="encontrado" if stock >= linea.cantidad else "sin_existencia",
         ))
+    await db.commit()
     return salida

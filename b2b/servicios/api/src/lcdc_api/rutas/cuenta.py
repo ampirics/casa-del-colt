@@ -4,9 +4,10 @@ from typing import Literal
 from fastapi import APIRouter
 from sqlalchemy import select
 
-from lcdc_api import esquemas
+from lcdc_api import esquemas, reloj
 from lcdc_api.auth import Db, DuenoTienda
 from lcdc_api.credito import bloqueada, usado
+from lcdc_api.facturacion import url_pdf
 from lcdc_api.modelos import Factura, Tienda
 
 router = APIRouter(prefix="/v1/cuenta", tags=["cuenta"])
@@ -20,10 +21,10 @@ def estado(f: Factura, hoy: date) -> str:
 
 async def facturas_de(db, tienda_id: str) -> list[esquemas.Factura]:
     filas = await db.scalars(select(Factura).where(Factura.tienda_id == tienda_id)
-                             .order_by(Factura.fecha.desc(), Factura.numero))
-    hoy = date.today()
+                             .order_by(Factura.fecha.desc(), Factura.numero.desc()))
+    hoy = reloj.hoy()
     return [esquemas.Factura(numero=f.numero, tipo=f.tipo, fecha=f.fecha, vence=f.vence,
-                             monto=f.monto, saldo=f.saldo, estado=estado(f, hoy), pdf=None)
+                             monto=f.monto, saldo=f.saldo, estado=estado(f, hoy), pdf=url_pdf(f.numero))
             for f in filas]
 
 

@@ -4,6 +4,7 @@ import base64
 import hashlib
 import hmac
 import os
+from decimal import Decimal
 from typing import Annotated
 
 from fastapi import Depends, Header, HTTPException
@@ -11,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from lcdc_api.config import get_settings
 from lcdc_api.db import get_db
-from lcdc_api.modelos import Usuario
+from lcdc_api.modelos import Tienda, Usuario
 
 Db = Annotated[AsyncSession, Depends(get_db)]
 
@@ -50,10 +51,18 @@ def leer_token(token: str) -> str | None:
 async def usuario_opcional(
     db: Db, authorization: Annotated[str | None, Header()] = None
 ) -> Usuario | None:
+    from lcdc_api.piezas import factor_de, fijar_lista
+
+    fijar_lista(Decimal(1))  # el precio de catálogo, salvo que sea una tienda con su lista
     if not authorization or not authorization.startswith("Bearer "):
         return None
     usuario = leer_token(authorization.removeprefix("Bearer ").strip())
-    return await db.get(Usuario, usuario) if usuario else None
+    u = await db.get(Usuario, usuario) if usuario else None
+    if u is None or not u.activo:
+        return None
+    if u.tienda_id:
+        fijar_lista(await factor_de(db, await db.get(Tienda, u.tienda_id)))
+    return u
 
 
 async def usuario_actual(

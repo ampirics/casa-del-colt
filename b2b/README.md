@@ -81,12 +81,12 @@ docker compose up
 
 | Servicio | Dirección | Estado |
 |---|---|---|
-| API | http://localhost:4100 | Servidor falso generado del contrato, hasta que exista la API real |
+| API | http://localhost:4100 | Funciona (lo que no tenga lo responde el servidor falso del contrato) |
 | Portal web | http://localhost:4110 | Por construir |
 | Backoffice | http://localhost:4120 | Por construir |
 | Consola de la demo y WhatsApp simulado | http://localhost:4130 | Por construir |
-| Simulador de SAP | http://localhost:4140 | Por construir |
-| Simulador de Azul | http://localhost:4150 | Por construir |
+| Simulador de SAP | http://localhost:4140 | Funciona (órdenes de venta y las 8 pantallas SIM-SAP) |
+| Simulador de Azul | http://localhost:4150 | Funciona (página de pago con tarjetas de prueba) |
 | Correo simulado | http://localhost:4160 | Funciona (bandeja con todo lo que se envía; SMTP en el 4161) |
 | Base de datos | localhost:4170 | Funciona (PostgreSQL) |
 | Fotos del catálogo | http://localhost:4180 | Funciona (694 fotos y `productos.json`) |
@@ -97,14 +97,14 @@ Meta: que `docker compose up` levante la demo completa, sin pasos manuales.
 
 ## Contrato primero
 
-`paquetes/contrato/openapi.yaml` define los endpoints. Los tres frontends trabajan contra el servidor falso del puerto 4100, que responde con los ejemplos del contrato. Cuando Emmanuel implementa un endpoint, debe devolver esa misma forma. El contrato solo se cambia por PR con aviso a los cuatro.
+`paquetes/contrato/openapi.yaml` define los endpoints. Los tres frontends trabajan contra el puerto 4100: la API real responde con la forma del contrato (sus pruebas lo validan) y lo que todavía no tenga lo responde el servidor falso con los ejemplos. Detalle en `servicios/README.md`. El contrato solo se cambia por PR con aviso a los cuatro.
 
 ## Datos de prueba
 
 - Catálogo real: `../frontend/assets/colt/productos.json` (641 piezas) y sus fotos en `../frontend/assets/colt/productos/`. Precios, códigos y marcas salen de ahí; no se inventan.
 - El catálogo no trae cantidades ni almacenes: `servicios` los genera al sembrar la base, siempre igual (semilla fija).
 - `datos/tiendas.json`: las 4 tiendas del piloto con su crédito.
-- `datos/cuentas.json`: una cuenta por rol, solo para la demo.
+- `datos/cuentas.json`: una cuenta por rol y un dueño por cada tienda del piloto, solo para la demo.
 
 ## Ramas
 
