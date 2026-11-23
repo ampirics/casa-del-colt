@@ -82,9 +82,9 @@ docker compose up
 | Servicio | Dirección | Estado |
 |---|---|---|
 | API | http://localhost:4100 | Funciona (lo que no tenga lo responde el servidor falso del contrato) |
-| Portal web | http://localhost:4110 | Por construir |
-| Backoffice | http://localhost:4120 | Por construir |
-| Consola de la demo y WhatsApp simulado | http://localhost:4130 | Por construir |
+| Portal web | http://localhost:4110 | Funciona (contra la API) |
+| Backoffice | http://localhost:4120 | Funciona (datos de ejemplo propios) |
+| Consola de la demo y WhatsApp simulado | http://localhost:4130 | Funciona (datos de ejemplo propios) |
 | Simulador de SAP | http://localhost:4140 | Funciona (órdenes de venta y las 8 pantallas SIM-SAP) |
 | Simulador de Azul | http://localhost:4150 | Funciona (página de pago con tarjetas de prueba) |
 | Correo simulado | http://localhost:4160 | Funciona (bandeja con todo lo que se envía; SMTP en el 4161) |

@@ -21,6 +21,7 @@ services:
       PORTAL_URL: http://host.docker.internal:4110
       BACKOFFICE_URL: http://host.docker.internal:4120
       CONSOLA_URL: http://host.docker.internal:4130
+      SOLO_CON_FOTO: ${SOLO_CON_FOTO:-false}
     volumes:
       - ../frontend/assets/colt/productos.json:/catalogo/productos.json:ro
       - ./datos:/datos:ro
@@ -96,6 +97,17 @@ services:
       - ../frontend/assets/colt:/usr/share/nginx/html:ro
     ports:
       - "4180:80"
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      additional_contexts:
+        catalogo: ../frontend/assets/colt
+    ports:
+      - "4110:4110"
+    depends_on:
+      - api
 
   backoffice:
     build:

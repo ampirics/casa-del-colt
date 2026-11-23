@@ -6,6 +6,7 @@ from sqlalchemy import distinct, func, or_, select
 from lcdc_api import demanda, esquemas
 from lcdc_api.auth import Db, usuario_opcional
 from lcdc_api.catalogo import CATEGORIAS
+from lcdc_api.config import get_settings
 from lcdc_api.modelos import Existencia, Pieza, Regla, Usuario
 from lcdc_api.piezas import POCAS, con_stock, foto_url, resumen, resumenes, total_stock
 
@@ -63,6 +64,8 @@ async def buscar(
     u: Annotated[Usuario | None, Depends(usuario_opcional)] = None,
 ):
     stmt = con_stock()
+    if get_settings().SOLO_CON_FOTO:
+        stmt = stmt.where(func.json_array_length(Pieza.fotos) > 0)
     if q:
         patron = f"%{q.strip()}%"
         stmt = stmt.where(or_(Pieza.codigo.ilike(patron), Pieza.referencia.ilike(patron),

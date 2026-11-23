@@ -41,6 +41,8 @@ class Settings(BaseSettings):
     COLA_ACTIVA: bool = True
     # Servidor falso del contrato: responde las rutas que la API real aún no tiene.
     MOCK_URL: str | None = None
+    # Para la demo: el catálogo solo lista las piezas que tienen foto.
+    SOLO_CON_FOTO: bool = False
     # Solo para firmar tokens de la demo; no protege nada real.
     SECRETO_SESION: str = "demo-no-es-secreto"
 
