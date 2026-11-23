@@ -407,7 +407,7 @@ function construirPedidos() {
 export const SEMILLA_PEDIDOS = construirPedidos();
 
 function construirClientes(pedidos: PedidoBO[]): Cliente[] {
-  const piloto = tiendasJson.map((t) => {
+  const piloto = tiendasJson.filter((t) => t.id in PILOTO).map((t) => {
     const propios = pedidos.filter((p) => p.tienda_id === t.id && p.estado !== "rechazado");
     const ultimos30 = propios.filter((p) => diasEntre(p.recibido, AHORA) <= 30);
     return {
