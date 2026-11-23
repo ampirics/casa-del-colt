@@ -4,7 +4,7 @@ import { Alert, Platform, Pressable, View } from "react-native";
 import { api, ErrorApi } from "@/api";
 import { Encabezado, Pantalla, useAgregar } from "@/componentes/armazon";
 import { Aviso, Boton, Cantidad, Cargando, Chip, FilaDato, FotoPieza, PuntoExistencia, Tarjeta, Texto, Vacio } from "@/componentes/base";
-import { useAviso, useCarrito } from "@/estado/almacenes";
+import { useAviso, useCarrito, usePermisos } from "@/estado/almacenes";
 import { useCarga } from "@/estado/useCarga";
 import { dinero } from "@/tema/formato";
 import { color, esp, fuente } from "@/tema/tema";
@@ -14,6 +14,8 @@ export default function Carrito() {
   const recargar = useCarrito((s) => s.recargar);
   const { cambiar, quitar } = useAgregar();
   const aviso = useAviso();
+  const descontar = useCarrito((s) => s.descontar);
+  const { vendedor } = usePermisos();
   const [enviando, setEnviando] = useState(false);
   const { datos: cuenta, recargar: recargarCuenta } = useCarga(async () => ({ credito: await api.credito(), pedidos: await api.pedidos() }), []);
 
@@ -157,10 +159,32 @@ export default function Carrito() {
 
         <Tarjeta>
           <FilaDato etiqueta={`Subtotal (${carrito.lineas.length} líneas · ${carrito.unidades} und.)`} valor={dinero(carrito.subtotal, true)} />
+          {carrito.descuento ? <FilaDato etiqueta={`Descuento del vendedor ${carrito.descuentoPct} %`} valor={`- ${dinero(carrito.descuento, true)}`} tono={color.rojo} /> : null}
           <FilaDato etiqueta="ITBIS 18 %" valor={dinero(carrito.itbis, true)} />
           <View style={{ height: 1, backgroundColor: color.gris2, marginVertical: 6 }} />
           <FilaDato etiqueta="Total" valor={dinero(carrito.total, true)} fuerte />
         </Tarjeta>
+
+        {vendedor ? (
+          <Tarjeta style={{ gap: esp.s }}>
+            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: esp.s }}>
+              <View style={{ flex: 1 }}>
+                <Texto v="fuerte">Descuento del vendedor</Texto>
+                <Texto v="mini" tono={color.gris4}>
+                  Tu tope es {vendedor.topeDescuento} %. Por encima lo aprueba ventas.
+                </Texto>
+              </View>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: esp.s }}>
+                <Boton titulo="−" tipo="contorno" chico alTocar={() => descontar((carrito.descuentoPct ?? 0) - 1).catch(aviso.error)} deshabilitado={!carrito.descuentoPct} style={{ width: 44, paddingHorizontal: 0 }} />
+                <Texto v="numero" style={{ fontSize: 18, minWidth: 44, textAlign: "center" }}>
+                  {carrito.descuentoPct ?? 0} %
+                </Texto>
+                <Boton titulo="+" tipo="contorno" chico alTocar={() => descontar((carrito.descuentoPct ?? 0) + 1).catch(aviso.error)} style={{ width: 44, paddingHorizontal: 0 }} />
+              </View>
+            </View>
+            {carrito.pasaTopeDescuento ? <Aviso tono="gris" icono="est-credito-espera" titulo="Este descuento pasa tu tope" texto="El pedido se envía, pero el descuento queda por aprobar en ventas." /> : null}
+          </Tarjeta>
+        ) : null}
 
         {conCredito ? (
           <Tarjeta style={{ gap: esp.s }}>

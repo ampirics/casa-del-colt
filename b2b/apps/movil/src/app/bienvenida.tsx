@@ -14,6 +14,7 @@ const cuentas = [
   { usuario: "dueno@santiago.demo", titulo: "Rep. y Accesorios Santiago", detalle: "Bloqueada por atraso" },
   { usuario: "dueno@kyp.demo", titulo: "Repuestos KyP", detalle: "Sin crédito: paga antes" },
   { usuario: "nuevo@nortenos.demo", titulo: "Repuestos Norteños", detalle: "Cuenta en revisión" },
+  { usuario: "vendedor@lcdc.demo", titulo: "Vendedor · Luis Almonte", detalle: "Cartera, ruta, metas y comisión" },
 ];
 
 export default function Bienvenida() {

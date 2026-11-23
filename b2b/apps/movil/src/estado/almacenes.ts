@@ -9,6 +9,7 @@ interface EstadoSesion {
   lista: boolean;
   cargar(): Promise<void>;
   entrar(usuario: string, clave: string): Promise<void>;
+  atender(tiendaId: string): Promise<void>;
   salir(): Promise<void>;
 }
 
@@ -34,6 +35,14 @@ export const useSesion = create<EstadoSesion>((set) => ({
     set({ sesion: s });
     await useCarrito.getState().recargar();
   },
+  async atender(tiendaId) {
+    const s = await api.atender(tiendaId);
+    await AsyncStorage.setItem(CLAVE, JSON.stringify(s)).catch(() => {});
+    useVehiculo.setState({ vehiculo: null });
+    useAsistente.getState().limpiar();
+    set({ sesion: s });
+    await useCarrito.getState().recargar();
+  },
   async salir() {
     await AsyncStorage.removeItem(CLAVE).catch(() => {});
     useCarrito.setState({ carrito: null });
@@ -49,6 +58,7 @@ interface EstadoCarrito {
   recargar(): Promise<void>;
   poner(codigo: string, cantidad: number): Promise<void>;
   quitar(codigo: string): Promise<void>;
+  descontar(pct: number): Promise<void>;
   cantidadDe(codigo: string): number;
 }
 
@@ -66,6 +76,9 @@ export const useCarrito = create<EstadoCarrito>((set, get) => ({
   },
   async quitar(codigo) {
     set({ carrito: await api.quitarDelCarrito(codigo) });
+  },
+  async descontar(pct) {
+    set({ carrito: await api.ponerDescuento(pct) });
   },
   cantidadDe(codigo) {
     return get().carrito?.lineas.find((l) => l.pieza.codigo === codigo)?.cantidad ?? 0;
@@ -158,5 +171,6 @@ export function usePermisos() {
   const sesion = useSesion((s) => s.sesion);
   const activa = sesion?.tienda.estadoCuenta === "activa";
   const dueno = sesion?.usuario.rol === "tienda-dueno";
-  return { verPrecios: !!activa, puedePedir: !!activa, puedePagar: !!activa && !!dueno, esDueno: !!dueno };
+  const vendedor = sesion?.vendedor ?? null;
+  return { verPrecios: !!activa || !!vendedor, puedePedir: !!activa, puedePagar: !!activa && !!dueno, esDueno: !!dueno, esVendedor: !!vendedor, vendedor };
 }

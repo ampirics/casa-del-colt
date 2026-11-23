@@ -1,4 +1,4 @@
-import { router, useFocusEffect } from "expo-router";
+import { Redirect, router, useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
 import { Pressable, ScrollView, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -63,6 +63,11 @@ function Acceso({ icono, titulo, alTocar, destacado }: { icono: NombreIcono; tit
 }
 
 export default function Inicio() {
+  const esVendedor = useSesion((s) => !!s.sesion?.vendedor);
+  return esVendedor ? <Redirect href="/vendedor" /> : <InicioTienda />;
+}
+
+function InicioTienda() {
   const m = useSafeAreaInsets();
   const sesion = useSesion((s) => s.sesion)!;
   const carrito = useCarrito((s) => s.carrito);

@@ -253,6 +253,48 @@ test("el asistente entiende texto libre y busca en el catálogo", async () => {
   assert.ok((await api.preguntarAsistente("quién es mi vendedor")).filas.some((f) => f.valor === "Luis Almonte"));
 });
 
+test("el vendedor toma pedidos por sus clientes, con descuento y comisión", async () => {
+  const sesion = await entrar("vendedor@lcdc.demo");
+  assert.equal(sesion.vendedor?.nombre, "Luis Almonte");
+  const cartera = await api.cartera();
+  assert.deepEqual(cartera.map((c) => c.id), ["rap", "santiago", "nueva"]);
+  assert.equal(cartera.find((c) => c.id === "santiago")?.estado, "bloqueada");
+  assert.equal(cartera.find((c) => c.id === "nueva")?.estado, "pendiente");
+  await rechaza(() => api.atender("kyp"), "sin_permiso");
+
+  const antes = await api.resumenVendedor();
+  assert.equal((await api.atender("rap")).tienda.id, "rap");
+  const { piezas } = await api.buscarPiezas({ soloDisponibles: true });
+  await api.ponerEnCarrito(piezas[0].codigo, 2);
+  const conTope = await api.ponerDescuento(5);
+  assert.equal(conTope.pasaTopeDescuento, false);
+  assert.equal(conTope.descuento, Math.round(conTope.subtotal * 5) / 100);
+  assert.equal(conTope.total, Math.round((conTope.subtotal - conTope.descuento! + conTope.itbis) * 100) / 100);
+  const sobre = await api.ponerDescuento(8);
+  assert.equal(sobre.pasaTopeDescuento, true);
+  assert.equal((await api.ponerDescuento(40)).descuentoPct, 15);
+  await api.ponerDescuento(8);
+  const pedido = await api.enviarPedido();
+  assert.equal(pedido.tomadoPor, "Luis Almonte");
+  assert.equal(pedido.descuentoPorAprobar, true);
+  assert.equal((await api.carrito()).descuentoPct, 0);
+
+  const despues = await api.resumenVendedor();
+  assert.equal(despues.pedidosHoy.length, 1);
+  assert.ok(despues.ventasMes > antes.ventasMes);
+  assert.equal(despues.comisionMes, Math.round(despues.ventasMes * 2.5) / 100);
+  assert.equal((await api.registrarVisita("rap")).filter((c) => c.visitaHoy).length, 1);
+
+  await api.atender("santiago");
+  await api.ponerEnCarrito(piezas[0].codigo, 1);
+  await rechaza(() => api.enviarPedido(), "bloqueada");
+
+  await entrar("dueno@rap.demo");
+  await rechaza(() => api.cartera(), "sin_permiso");
+  await rechaza(() => api.ponerDescuento(5), "sin_permiso");
+  assert.equal((await api.pedido(pedido.id)).tomadoPor, "Luis Almonte");
+});
+
 test("los datos de una tienda no se mezclan con los de otra", async () => {
   await entrar("dueno@rap.demo");
   const { piezas } = await api.buscarPiezas({});

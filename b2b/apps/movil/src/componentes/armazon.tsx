@@ -119,7 +119,7 @@ function AvisoFlotante({ abajo }: { abajo: number }) {
   );
 }
 
-export function Pantalla({ encabezado, children, pie, sinAsistente, alRefrescar, fondo = color.blanco, relleno = true, estilo }: { encabezado?: ReactNode; children: ReactNode; pie?: ReactNode; sinAsistente?: boolean; alRefrescar?: () => Promise<unknown>; fondo?: string; relleno?: boolean; estilo?: StyleProp<ViewStyle> }) {
+export function Pantalla({ encabezado, children, pie, sinAsistente, sinFranjaCliente, alRefrescar, fondo = color.blanco, relleno = true, estilo }: { encabezado?: ReactNode; children: ReactNode; pie?: ReactNode; sinAsistente?: boolean; sinFranjaCliente?: boolean; alRefrescar?: () => Promise<unknown>; fondo?: string; relleno?: boolean; estilo?: StyleProp<ViewStyle> }) {
   const m = useSafeAreaInsets();
   const sesion = useSesion((s) => s.sesion);
   const sinConexion = useModoDemo((s) => s.sinConexion);
@@ -135,6 +135,17 @@ export function Pantalla({ encabezado, children, pie, sinAsistente, alRefrescar,
   return (
     <View style={{ flex: 1, backgroundColor: fondo }}>
       {encabezado}
+      {sesion?.vendedor && !sinFranjaCliente ? (
+        <Pressable onPress={() => router.navigate("/cartera")} style={e.franjaCliente} accessibilityRole="button" accessibilityLabel={`Pidiendo para ${sesion.tienda.nombre}. Cambiar de cliente`}>
+          <Icono nombre="nav-vendedor" tam={20} />
+          <Texto v="chico" numberOfLines={1} style={{ flex: 1 }}>
+            Pidiendo para <Texto v="chico" style={{ fontFamily: fuente.negrita }}>{sesion.tienda.nombre}</Texto>
+          </Texto>
+          <Texto v="chico" tono={color.rojo} style={{ fontFamily: fuente.semi }}>
+            Cambiar
+          </Texto>
+        </Pressable>
+      ) : null}
       {sinConexion && (
         <View style={e.sinConexion} accessibilityRole="alert">
           <Icono nombre="nav-sin-conexion" tam={20} claro />
@@ -365,15 +376,23 @@ function Pestana({ titulo, icono, sel, alTocar }: { titulo: string; icono: Nombr
   );
 }
 
-export function BarraPestanas({ activa, alIr }: { activa: string; alIr: (ruta: string) => void }) {
+export const pestanasVendedor: typeof pestanas = [
+  { ruta: "vendedor", titulo: "Mi día", icono: "nav-inicio" },
+  { ruta: "cartera", titulo: "Cartera", icono: "nav-vendedor" },
+  { ruta: "buscar", titulo: "Catálogo", icono: "nav-buscar" },
+  { ruta: "pedido-rapido", titulo: "Pedido rápido", icono: "nav-pedido-rapido" },
+  { ruta: "pedidos", titulo: "Pedidos", icono: "nav-pedidos" },
+];
+
+export function BarraPestanas({ activa, alIr, lista = pestanas }: { activa: string; alIr: (ruta: string) => void; lista?: typeof pestanas }) {
   const m = useSafeAreaInsets();
   const [ancho, setAncho] = useState(0);
   const x = useState(() => new Animated.Value(0))[0];
   const indice = Math.max(
     0,
-    pestanas.findIndex((p) => p.ruta === activa)
+    lista.findIndex((p) => p.ruta === activa)
   );
-  const paso = ancho / pestanas.length;
+  const paso = ancho / lista.length;
   useEffect(() => {
     if (!paso) return;
     if (movimientoReducido()) return x.setValue(indice * paso);
@@ -382,7 +401,7 @@ export function BarraPestanas({ activa, alIr }: { activa: string; alIr: (ruta: s
   return (
     <View style={[e.pestanas, { paddingBottom: Math.max(m.bottom, 8) }]} accessibilityRole="tablist" onLayout={(ev) => {
         const w = ev.nativeEvent.layout.width;
-        x.setValue((indice * w) / pestanas.length);
+        x.setValue((indice * w) / lista.length);
         setAncho(w);
       }}>
       {paso > 0 ? (
@@ -390,7 +409,7 @@ export function BarraPestanas({ activa, alIr }: { activa: string; alIr: (ruta: s
           <View style={{ width: 36, height: 3, backgroundColor: color.rojo }} />
         </Animated.View>
       ) : null}
-      {pestanas.map((p) => (
+      {lista.map((p) => (
         <Pestana key={p.ruta} titulo={p.titulo} icono={p.icono} sel={p.ruta === activa} alTocar={() => alIr(p.ruta)} />
       ))}
     </View>
@@ -404,6 +423,7 @@ const e = StyleSheet.create({
   puntoRojo: { position: "absolute", top: 9, right: 9, width: 8, height: 8, borderRadius: 4, backgroundColor: color.rojo },
   contador: { position: "absolute", top: 3, right: 1, minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 4, backgroundColor: color.rojo, alignItems: "center", justifyContent: "center" },
   avisoFlotante: { position: "absolute", left: esp.m, right: esp.m, minHeight: 48, flexDirection: "row", alignItems: "center", gap: esp.m, backgroundColor: color.tinta, paddingVertical: 12, paddingHorizontal: esp.m, borderLeftWidth: 4, borderLeftColor: color.rojo },
+  franjaCliente: { flexDirection: "row", alignItems: "center", gap: esp.s, minHeight: tactil, paddingHorizontal: esp.m, backgroundColor: color.rojoSuave, borderBottomWidth: 1, borderBottomColor: color.gris2 },
   sinConexion: { flexDirection: "row", alignItems: "center", gap: esp.s, backgroundColor: color.gris4, paddingHorizontal: esp.m, paddingVertical: 8 },
   pie: { borderTopWidth: 1, borderTopColor: color.gris2, backgroundColor: color.blanco, paddingHorizontal: esp.m, paddingTop: esp.m, gap: esp.s },
   credito: { borderWidth: 1, borderColor: color.gris2, borderRadius: radio, padding: esp.m, gap: esp.s, backgroundColor: color.blanco },

@@ -46,7 +46,9 @@ export default function Confirmacion() {
           <Tarjeta>
             <FilaDato etiqueta="Líneas" valor={`${p.lineas.length}${porConfirmar ? ` · ${porConfirmar} por confirmar` : ""}`} />
             <FilaDato etiqueta="Despacho" valor={`Almacén ${p.almacen}`} />
+            {p.tomadoPor ? <FilaDato etiqueta="Tomado por" valor={p.tomadoPor} /> : null}
             <FilaDato etiqueta="Subtotal" valor={dinero(p.subtotal, true)} />
+            {p.descuento ? <FilaDato etiqueta={`Descuento del vendedor ${p.descuentoPct} %${p.descuentoPorAprobar ? " · por aprobar" : ""}`} valor={`- ${dinero(p.descuento, true)}`} tono={color.rojo} /> : null}
             <FilaDato etiqueta="ITBIS 18 %" valor={dinero(p.itbis, true)} />
             <View style={{ height: 1, backgroundColor: color.gris2, marginVertical: 6 }} />
             <FilaDato etiqueta="Total" valor={dinero(p.total, true)} fuerte />

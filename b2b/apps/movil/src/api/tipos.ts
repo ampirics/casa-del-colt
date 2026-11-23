@@ -8,7 +8,7 @@ export type EstadoPedido =
   | "entregado"
   | "rechazado";
 export type Canal = "app" | "web" | "whatsapp";
-export type Rol = "tienda-dueno" | "tienda-comprador";
+export type Rol = "tienda-dueno" | "tienda-comprador" | "lcdc-vendedor";
 export type Categoria =
   | "amortiguador"
   | "frenos"
@@ -65,6 +65,9 @@ export interface Carrito {
   itbis: number;
   total: number;
   pasaDelDisponiblePor: number;
+  descuentoPct?: number;
+  descuento?: number;
+  pasaTopeDescuento?: boolean;
 }
 
 export interface Pedido {
@@ -83,6 +86,10 @@ export interface Pedido {
   enCola: boolean;
   factura: string | null;
   historial: { estado: EstadoPedido; fecha: string }[];
+  descuentoPct?: number;
+  descuento?: number;
+  descuentoPorAprobar?: boolean;
+  tomadoPor?: string | null;
 }
 
 export interface Credito {
@@ -155,10 +162,44 @@ export interface Usuario {
   rol: Rol;
 }
 
+export interface Vendedor {
+  codigo: string;
+  nombre: string;
+  ruta: string;
+  comisionPct: number;
+  topeDescuento: number;
+}
+
 export interface Sesion {
   token: string;
   usuario: Usuario;
   tienda: Tienda;
+  vendedor?: Vendedor;
+}
+
+export interface ClienteCartera {
+  id: string;
+  nombre: string;
+  ciudad: string;
+  direccion: string;
+  cliente: string;
+  estado: "activa" | "bloqueada" | "pendiente";
+  limite: number;
+  disponible: number;
+  vencido: number;
+  ultimoPedido: { id: string; fecha: string; total: number } | null;
+  pideSinVendedor: boolean;
+  visitaHoy: string | null;
+  enCarrito: number;
+}
+
+export interface ResumenVendedor {
+  ventasMes: number;
+  meta: number;
+  comisionMes: number;
+  pedidosHoy: Pedido[];
+  visitasHechas: number;
+  visitasTotal: number;
 }
 
 export interface Frecuente {
@@ -230,4 +271,9 @@ export interface Api {
   preguntasAsistente(): Promise<PreguntaAsistente[]>;
   responderAsistente(id: string): Promise<RespuestaAsistente>;
   preguntarAsistente(texto: string): Promise<RespuestaAsistente>;
+  cartera(): Promise<ClienteCartera[]>;
+  atender(tiendaId: string): Promise<Sesion>;
+  resumenVendedor(): Promise<ResumenVendedor>;
+  registrarVisita(tiendaId: string): Promise<ClienteCartera[]>;
+  ponerDescuento(pct: number): Promise<Carrito>;
 }

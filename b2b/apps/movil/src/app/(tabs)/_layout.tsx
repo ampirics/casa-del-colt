@@ -1,5 +1,6 @@
 import { Tabs } from "expo-router/js-tabs";
-import { BarraPestanas } from "@/componentes/armazon";
+import { BarraPestanas, pestanas, pestanasVendedor } from "@/componentes/armazon";
+import { useSesion } from "@/estado/almacenes";
 import { color } from "@/tema/tema";
 
 const padre: Record<string, string> = {
@@ -12,6 +13,7 @@ const padre: Record<string, string> = {
 };
 
 export default function Pestanas() {
+  const esVendedor = useSesion((s) => !!s.sesion?.vendedor);
   return (
     <Tabs
       backBehavior="history"
@@ -22,7 +24,9 @@ export default function Pestanas() {
           const ruta = state.routes.find((r) => r.name === nombre);
           if (ruta) navigateToTab(ruta.key);
         };
-        return <BarraPestanas activa={padre[actual] ?? actual} alIr={ir} />;
+        const lista = esVendedor ? pestanasVendedor : pestanas;
+        const activa = padre[actual] ?? actual;
+        return <BarraPestanas lista={lista} activa={lista.some((p) => p.ruta === activa) ? activa : esVendedor ? "cartera" : "inicio"} alIr={ir} />;
       }}
     >
       <Tabs.Screen name="inicio" />
@@ -36,6 +40,8 @@ export default function Pestanas() {
       <Tabs.Screen name="devoluciones" />
       <Tabs.Screen name="notificaciones" />
       <Tabs.Screen name="perfil" />
+      <Tabs.Screen name="vendedor" />
+      <Tabs.Screen name="cartera" />
     </Tabs>
   );
 }
