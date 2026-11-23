@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useContext, useEffect, useMemo, useReducer, type ReactNode } from "react";
-import { datosIniciales, totales, CUENTAS, enRD, type DatosDemo } from "./semilla";
+import { datosIniciales, descuentoVigente, totales, CUENTAS, VENDEDOR_DE_PLANTA, enRD, type DatosDemo } from "./semilla";
 import type { Canal, EstadoPedido } from "@/lib/contrato";
 import type {
   Cliente,
@@ -12,8 +12,9 @@ import type {
   PedidoBO,
   ReglaBO,
   UsuarioBO,
+  Vendedor,
 } from "@/lib/mayoreo";
-import { diasEntre, fechaAIso, inicioDelDia, sumarMinutos, horaLocal } from "@/lib/formato";
+import { cifra, diasEntre, fechaAIso, inicioDelDia, mismoMes, sumarMinutos, horaLocal } from "@/lib/formato";
 import { api, FUENTE } from "@/lib/api";
 
 export interface Auditoria {
@@ -36,6 +37,8 @@ export type Accion =
   | { tipo: "pedido/nota"; id: string; nota: string }
   | { tipo: "pedido/corregir"; id: string; quitar: string }
   | { tipo: "pedido/reintentar"; id: string }
+  | { tipo: "pedido/descuento"; id: string; decision: "aprobar" | "rechazar" }
+  | { tipo: "vendedor/cambiar"; codigo: string; cambios: Partial<Pick<Vendedor, "meta_mes" | "tope_descuento_pct">> }
   | { tipo: "sap/estado"; estado: EstadoSAP }
   | { tipo: "cola/procesar" }
   | { tipo: "cliente/cambiar"; id: string; cambios: Partial<Cliente> }
@@ -162,7 +165,7 @@ function reductor(anterior: EstadoDemo, accion: Accion): EstadoDemo {
       const recortado: PedidoBO = {
         ...actual,
         lineas,
-        total: totales(lineas).total,
+        total: totales(lineas, descuentoVigente(actual)).total,
         nota_interna: [actual.nota_interna, `Aprobado parcial por ${quien}: se quitaron ${accion.quitar.length} línea${accion.quitar.length === 1 ? "" : "s"}.`].filter(Boolean).join(" "),
       };
       return reductor({ ...estado, pedidos: cambiarPedido(estado, accion.id, () => recortado), ahora: anterior.ahora, secuencia: anterior.secuencia }, { tipo: "pedido/estado", id: accion.id, estado: "aprobado" });
@@ -175,7 +178,7 @@ function reductor(anterior: EstadoDemo, accion: Accion): EstadoDemo {
       const actual = estado.pedidos.find((p) => p.id === accion.id);
       if (!actual) return estado;
       const lineas = actual.lineas.filter((l) => l.pieza.codigo !== accion.quitar);
-      const base: PedidoBO = { ...actual, lineas, total: totales(lineas).total, error_sap: null };
+      const base: PedidoBO = { ...actual, lineas, total: totales(lineas, descuentoVigente(actual)).total, error_sap: null };
       const envio = enviarASAP(estado, base, estado.pedidos);
       const aprobado: PedidoBO = {
         ...envio.pedido,
@@ -210,6 +213,36 @@ function reductor(anterior: EstadoDemo, accion: Accion): EstadoDemo {
         ...estado,
         pedidos: cambiarPedido(estado, accion.id, () => pedido),
         eventos: [envio.evento, ...estado.eventos.filter((e) => !(e.pedido === accion.id && e.resultado === "en_cola"))],
+      };
+    }
+
+    case "pedido/descuento": {
+      const actual = estado.pedidos.find((p) => p.id === accion.id);
+      if (!actual || actual.descuento_estado !== "por_aprobar") return estado;
+      const aprobado = accion.decision === "aprobar";
+      const nota = aprobado
+        ? `${quien} aprobó el descuento de ${actual.descuento_pct} % de ${actual.tomado_por}.`
+        : `${quien} rechazó el descuento de ${actual.descuento_pct} % de ${actual.tomado_por}; el pedido queda a precio de lista.`;
+      const pedido: PedidoBO = {
+        ...actual,
+        descuento_estado: aprobado ? "aprobado" : "rechazado",
+        total: aprobado ? actual.total : totales(actual.lineas).total,
+        nota_interna: [actual.nota_interna, nota].filter(Boolean).join(" "),
+      };
+      return { ...estado, pedidos: cambiarPedido(estado, accion.id, () => pedido) };
+    }
+
+    case "vendedor/cambiar": {
+      const actual = estado.vendedores.find((v) => v.codigo === accion.codigo);
+      if (!actual) return estado;
+      const textos: string[] = [];
+      const { meta_mes, tope_descuento_pct } = accion.cambios;
+      if (meta_mes !== undefined && meta_mes !== actual.meta_mes) textos.push(`Cambió la meta del mes de ${actual.nombre} de RD$ ${cifra(actual.meta_mes)} a RD$ ${cifra(meta_mes)}`);
+      if (tope_descuento_pct !== undefined && tope_descuento_pct !== actual.tope_descuento_pct) textos.push(`Cambió el tope de descuento de ${actual.nombre} de ${actual.tope_descuento_pct} % a ${tope_descuento_pct} %`);
+      return {
+        ...estado,
+        vendedores: estado.vendedores.map((v) => (v.codigo === accion.codigo ? { ...v, ...accion.cambios } : v)),
+        auditoria: [...textos.map((texto, i) => ({ id: `a-${estado.secuencia}-vendedor-${i}`, fecha: estado.ahora, usuario: quien, texto })), ...estado.auditoria],
       };
     }
 
@@ -280,6 +313,7 @@ function reductor(anterior: EstadoDemo, accion: Accion): EstadoDemo {
         piloto: accion.datos.lista_blanca,
         lista_blanca: accion.datos.lista_blanca,
         bloqueo_automatico: true,
+        pide_sin_vendedor: true,
         estado: "activo",
         usuarios: [{ nombre: solicitud.contacto, rol: "Dueño", telefono: solicitud.telefono, correo: "" }],
         facturas: [],
@@ -416,6 +450,9 @@ function desdeApi(p: Awaited<ReturnType<typeof api.pedidos>>[number], tiendas: C
     error_sap: null,
     nota_interna: null,
     motivo_rechazo: null,
+    tomado_por: null,
+    descuento_pct: null,
+    descuento_estado: null,
   };
 }
 
@@ -512,6 +549,32 @@ export function contadores(estado: EstadoDemo) {
     pagos: estado.pagos.filter((p) => p.estado === "por_validar").length,
   };
 }
+
+export function resumenVendedores(estado: EstadoDemo) {
+  const aPlanta = estado.reglas.find((r) => r.clave === "comision")?.valor === "planta";
+  const delMes = estado.pedidos.filter((p) => p.estado !== "rechazado" && mismoMes(p.recibido, estado.ahora));
+  return estado.vendedores.map((vendedor) => {
+    const cartera = estado.clientes.filter((c) => c.vendedor === vendedor.nombre);
+    const tomados = estado.pedidos.filter((p) => p.tomado_por === vendedor.nombre);
+    const plataforma = delMes.filter((p) =>
+      p.tomado_por ? p.tomado_por === vendedor.nombre : aPlanta ? vendedor.codigo === VENDEDOR_DE_PLANTA : cartera.some((c) => c.id === p.tienda_id),
+    );
+    const ventasPlataforma = plataforma.reduce((s, p) => s + p.total, 0);
+    const ventas = vendedor.ventas_fuera + ventasPlataforma;
+    return {
+      vendedor,
+      cartera,
+      tomados,
+      ventasPlataforma,
+      ventas,
+      avance: vendedor.meta_mes > 0 ? (ventas / vendedor.meta_mes) * 100 : null,
+      comision: (ventas * vendedor.comision_pct) / 100,
+      porAprobar: tomados.filter((p) => p.descuento_estado === "por_aprobar").length,
+    };
+  });
+}
+
+export type ResumenVendedor = ReturnType<typeof resumenVendedores>[number];
 
 export function ventanaAnoche(ahora: string) {
   const inicio = inicioDelDia(ahora);

@@ -15,7 +15,7 @@ import { Icono } from "@/components/marca/icono";
 import { Punto } from "@/components/ui/insignia";
 import { usePaneles } from "@/components/shell/paneles";
 import { useDemo, creditoDe, usoConPedido } from "@/datos/demo";
-import { totales } from "@/datos/semilla";
+import { descuentoVigente, totales } from "@/datos/semilla";
 import { buscarPieza, categoria, enDuarte, nombreCorto } from "@/datos/catalogo";
 import type { PedidoBO } from "@/lib/mayoreo";
 import type { EstadoPedido, Rol } from "@/lib/contrato";
@@ -40,7 +40,8 @@ function Existencia({ codigo, cantidad, porConfirmar }: { codigo: string; cantid
 }
 
 function Lineas({ pedido }: { pedido: PedidoBO }) {
-  const t = totales(pedido.lineas);
+  const descuento = descuentoVigente(pedido);
+  const t = totales(pedido.lineas, descuento);
   return (
     <Tarjeta className="overflow-hidden">
       <div className="overflow-x-auto">
@@ -83,6 +84,9 @@ function Lineas({ pedido }: { pedido: PedidoBO }) {
       <div className="border-t border-linea bg-[#FCFCFC] px-5 py-4">
         <div className="ml-auto max-w-[360px]">
           <Fila etiqueta="Subtotal">{rd(t.subtotal, "siempre")}</Fila>
+          {descuento > 0 && (
+            <Fila etiqueta={`Descuento ${descuento} %`}>−{rd(t.descuento, "siempre")}</Fila>
+          )}
           <Fila etiqueta="ITBIS 18 %">{rd(t.itbis, "siempre")}</Fila>
           <Fila etiqueta="Total" fuerte className="mt-1 border-t border-linea pt-2.5">
             {rd(t.total, "siempre")}
@@ -157,6 +161,71 @@ function BloqueSAP({ pedido }: { pedido: PedidoBO }) {
         <Boton asChild tamano="sm">
           <Link href={`/bitacora?pedido=${pedido.id}`}>Ver en bitácora</Link>
         </Boton>
+      )}
+    </div>
+  );
+}
+
+function BloqueVendedor({ pedido }: { pedido: PedidoBO }) {
+  const { estado, enviar } = useDemo();
+  const [ocupado, setOcupado] = useState<"aprobar" | "rechazar" | null>(null);
+  const cliente = estado.clientes.find((c) => c.id === pedido.tienda_id);
+  const vendedor = estado.vendedores.find((v) => v.nombre === pedido.tomado_por);
+  const aPlanta = estado.reglas.find((r) => r.clave === "comision")?.valor === "planta";
+  const porAprobar = pedido.descuento_estado === "por_aprobar";
+  const tope = vendedor?.tope_descuento_pct;
+  const diferencia = totales(pedido.lineas).total - totales(pedido.lineas, pedido.descuento_pct ?? 0).total;
+
+  async function decidir(decision: "aprobar" | "rechazar") {
+    setOcupado(decision);
+    await esperar(500);
+    enviar({ tipo: "pedido/descuento", id: pedido.id, decision });
+    setOcupado(null);
+    toast(decision === "aprobar" ? `Descuento de ${pedido.descuento_pct} % aprobado` : `Descuento de ${pedido.descuento_pct} % rechazado`, {
+      description: decision === "aprobar" ? `${pedido.id} sigue con el precio que ofreció ${pedido.tomado_por}.` : `${pedido.id} queda a precio de lista.`,
+    });
+  }
+
+  let detalle = `La tienda lo hizo sola por ${CANALES[pedido.canal]}. Comisión: ${aPlanta ? "vendedor de planta" : (cliente?.vendedor ?? "vendedor asignado")}.`;
+  if (pedido.tomado_por) {
+    detalle = `Desde el modo vendedor de la app${vendedor ? ` · ${vendedor.ruta}` : ""}.`;
+    if (pedido.descuento_estado === "dentro") detalle += ` Descuento de ${pedido.descuento_pct} %, dentro de su tope${tope ? ` de ${tope} %` : ""}.`;
+    if (pedido.descuento_estado === "aprobado") detalle += ` Descuento de ${pedido.descuento_pct} % aprobado por gerencia.`;
+    if (pedido.descuento_estado === "rechazado") detalle += ` Pidió ${pedido.descuento_pct} % de descuento y se rechazó: va a precio de lista.`;
+    if (!pedido.descuento_pct) detalle += " Sin descuento.";
+  }
+
+  return (
+    <div className="overflow-hidden rounded-md border border-linea bg-white">
+      <div className="flex flex-wrap items-center gap-4 px-5 py-4">
+        <Icono nombre={pedido.tomado_por ? "nav-vendedor" : "nav-cuenta"} className="h-9 w-9" />
+        <div className="min-w-[220px] flex-1">
+          <div className="font-bold">{pedido.tomado_por ? `Tomado por ${pedido.tomado_por}` : "Pedido sin vendedor"}</div>
+          <div className="text-sm text-texto-2">{detalle}</div>
+        </div>
+      </div>
+      {porAprobar && (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-3 border-t border-[#F0DDB0] bg-aviso-suave px-5 py-4">
+          <div className="min-w-[220px] flex-1">
+            <div className="font-bold text-aviso">Descuento por aprobar: {pedido.descuento_pct} %</div>
+            <div className="text-sm text-texto-2">
+              Pasa el tope de {pedido.tomado_por}
+              {tope ? ` (${tope} %)` : ""}. Son {rd(diferencia, "siempre")} menos que a precio de lista.
+            </div>
+          </div>
+          {GERENCIA.includes(estado.cuenta.rol) ? (
+            <div className="flex flex-wrap gap-2">
+              <Boton variante="peligro" tamano="sm" cargando={ocupado === "rechazar"} disabled={ocupado !== null} onClick={() => decidir("rechazar")}>
+                Rechazar descuento
+              </Boton>
+              <Boton variante="primario" tamano="sm" cargando={ocupado === "aprobar"} disabled={ocupado !== null} onClick={() => decidir("aprobar")}>
+                Aprobar descuento
+              </Boton>
+            </div>
+          ) : (
+            <span className="text-sm font-semibold text-aviso">Lo aprueba gerencia.</span>
+          )}
+        </div>
       )}
     </div>
   );
@@ -321,6 +390,8 @@ function Acciones({ pedido }: { pedido: PedidoBO }) {
         Reintentar ahora
       </Boton>
     );
+  } else if (pedido.estado === "recibido" && pedido.descuento_estado === "por_aprobar") {
+    contenido = aviso("Antes de aprobar el pedido, gerencia decide el descuento del vendedor.");
   } else if (pedido.estado === "recibido" && !pedido.error_sap) {
     contenido = CREDITO.includes(rol) ? (
       <>
@@ -366,7 +437,7 @@ function Acciones({ pedido }: { pedido: PedidoBO }) {
     <>
       <AnimatePresence mode="wait" initial={false}>
         <motion.div
-          key={`${pedido.id}-${pedido.estado}-${pedido.motivo_espera ?? ""}-${pedido.en_cola}`}
+          key={`${pedido.id}-${pedido.estado}-${pedido.motivo_espera ?? ""}-${pedido.en_cola}-${pedido.descuento_estado ?? ""}`}
           initial={{ opacity: 0, x: -12 }}
           animate={{ opacity: 1, x: 0 }}
           exit={{ opacity: 0, x: 12, transition: { duration: 0.12 } }}
@@ -534,6 +605,7 @@ export function PanelPedido() {
                 <EstadoPedidoInsignia pedido={mostrado} />
               </div>
               <Lineas pedido={mostrado} />
+              <BloqueVendedor pedido={mostrado} />
               <BloqueSAP pedido={mostrado} />
             </div>
             <div className="space-y-5">

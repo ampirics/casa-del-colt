@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect, useState, type ReactNode } from "react";
+import { Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import * as RD from "@radix-ui/react-dialog";
@@ -27,8 +27,10 @@ function LeerCuenta() {
   const ruta = usePathname();
   const { enviar } = useDemo();
   const cuenta = params.get("cuenta");
+  const aplicada = useRef<string | null>(null);
   useEffect(() => {
-    if (!cuenta) return;
+    if (!cuenta || aplicada.current === cuenta) return;
+    aplicada.current = cuenta;
     enviar({ tipo: "cuenta", usuario: cuenta });
     const resto = new URLSearchParams(params.toString());
     resto.delete("cuenta");

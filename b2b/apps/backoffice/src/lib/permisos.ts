@@ -17,6 +17,7 @@ export const MODULOS: Modulo[] = [
   { ruta: "/pedidos", nombre: "Bandeja de pedidos", icono: "nav-pedidos", roles: LCDC, contador: "pedidos" },
   { ruta: "/credito", nombre: "Aprobaciones de crédito", icono: "est-credito-espera", roles: ["lcdc-credito", "lcdc-gerencia", "ampirics-admin"], contador: "aprobaciones", urgente: true },
   { ruta: "/clientes", nombre: "Clientes", icono: "nav-cuenta", roles: ["lcdc-ventas", "lcdc-credito", "lcdc-gerencia", "ampirics-admin"] },
+  { ruta: "/vendedores", nombre: "Vendedores", icono: "nav-vendedor", roles: ["lcdc-ventas", "lcdc-gerencia", "ampirics-admin"] },
   { ruta: "/solicitudes", nombre: "Solicitudes de registro", icono: "est-recibido", roles: ["lcdc-ventas", "lcdc-gerencia", "ampirics-admin"], contador: "solicitudes" },
   { ruta: "/catalogo", nombre: "Catálogo (SAP)", icono: "nav-buscar-vehiculo", roles: LCDC },
   { ruta: "/devoluciones", nombre: "Devoluciones", icono: "nav-devolucion", roles: ["lcdc-almacen", "lcdc-ventas", "lcdc-gerencia", "ampirics-admin"], contador: "devoluciones" },
@@ -24,7 +25,7 @@ export const MODULOS: Modulo[] = [
   { ruta: "/reportes", nombre: "Reportes", icono: "nav-facturas", roles: ["lcdc-gerencia", "ampirics-admin"] },
   { ruta: "/pagos", nombre: "Pagos por validar", icono: "nav-pagar", roles: ["lcdc-credito", "lcdc-gerencia", "ampirics-admin"], contador: "pagos" },
   { ruta: "/configuracion", nombre: "Configuración", icono: "nav-pedido-rapido", roles: ["lcdc-gerencia", "ampirics-admin"] },
-  { ruta: "/usuarios", nombre: "Usuarios y roles", icono: "nav-vendedor", roles: ["lcdc-gerencia", "ampirics-admin"] },
+  { ruta: "/usuarios", nombre: "Usuarios y roles", icono: "est-bloqueado", roles: ["lcdc-gerencia", "ampirics-admin"] },
   { ruta: "/bitacora", nombre: "Bitácora SAP", icono: "est-despachado", roles: ["lcdc-gerencia", "ampirics-admin"] },
 ];
 

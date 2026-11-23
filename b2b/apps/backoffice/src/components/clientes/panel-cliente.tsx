@@ -140,6 +140,25 @@ function Interruptores({ cliente }: { cliente: Cliente }) {
           }}
         />
       </div>
+      <div className="flex items-start gap-4 py-4">
+        <div className="min-w-0 flex-1">
+          <div className="font-bold">Puede pedir sin vendedor</div>
+          <p className="mt-1 text-sm text-texto-2">
+            La tienda hace sus propios pedidos por app, web y WhatsApp. Apagado, solo {cliente.vendedor} le toma pedidos desde el modo vendedor.
+          </p>
+          <p className="mt-1 text-xs text-texto-3">Por defecto: activado</p>
+        </div>
+        <Interruptor
+          etiqueta="Puede pedir sin vendedor"
+          activo={cliente.pide_sin_vendedor}
+          alCambiar={(v) => {
+            enviar({ tipo: "cliente/cambiar", id: cliente.id, cambios: { pide_sin_vendedor: v } });
+            toast(v ? `${cliente.nombre} puede pedir sin vendedor` : `${cliente.nombre} pide solo con su vendedor`, {
+              description: v ? undefined : `Los pedidos los toma ${cliente.vendedor}.`,
+            });
+          }}
+        />
+      </div>
     </Tarjeta>
   );
 }

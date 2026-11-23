@@ -8,7 +8,7 @@ import { BarraUso } from "@/components/ui/datos";
 import { Casilla, OpcionesTarjeta, Texto, Etiqueta } from "@/components/ui/controles";
 import { FotoPieza } from "@/components/ui/foto-pieza";
 import { useDemo, usoConPedido } from "@/datos/demo";
-import { totales } from "@/datos/semilla";
+import { descuentoVigente, totales } from "@/datos/semilla";
 import { buscarPieza, categoria, nombreCorto } from "@/datos/catalogo";
 import type { PedidoBO } from "@/lib/mayoreo";
 import { cifra, porcentaje, rd } from "@/lib/formato";
@@ -83,7 +83,8 @@ export function DialogoParcial({ pedido, abierto, alCambiar }: { pedido: PedidoB
   }, [abierto, pedido.lineas]);
 
   const quedan = pedido.lineas.filter((l) => !quitar.includes(l.pieza.codigo));
-  const nuevo = useMemo(() => totales(quedan).total, [quedan]);
+  const descuento = descuentoVigente(pedido);
+  const nuevo = useMemo(() => totales(quedan, descuento).total, [quedan, descuento]);
   const uso = cliente ? usoConPedido(cliente, { ...pedido, total: nuevo }) : null;
 
   async function confirmar() {
@@ -205,7 +206,7 @@ export function DialogoCorregir({ pedido, abierto, alCambiar }: { pedido: Pedido
       )}
       <p className="mt-4 text-base text-texto-2">
         SAP rechaza el artículo porque está inactivo. El pedido sigue con {quedan.length} línea{quedan.length === 1 ? "" : "s"} y un total de{" "}
-        <strong className="cifra text-tinta">{rd(totales(quedan).total)}</strong>. Si la pieza vuelve a estar activa, la tienda la puede pedir de nuevo.
+        <strong className="cifra text-tinta">{rd(totales(quedan, descuentoVigente(pedido)).total)}</strong>. Si la pieza vuelve a estar activa, la tienda la puede pedir de nuevo.
       </p>
     </Dialogo>
   );

@@ -13,7 +13,7 @@ npm install
 npm run dev          # http://localhost:4120
 ```
 
-`npm run dev` y `npm run build` corren antes `scripts/sincronizar.mjs`, que copia el logo y los íconos de `paquetes/marca`, las tiendas y cuentas de `datos/` y una versión recortada del catálogo real (`frontend/assets/colt/productos.json`). Esas copias no se suben (`.gitignore`).
+`npm run dev` y `npm run build` corren antes `scripts/sincronizar.mjs`, que copia el logo y los íconos de `paquetes/marca`, las tiendas, cuentas y vendedores de `datos/` y una versión recortada del catálogo real (`frontend/assets/colt/productos.json`). Esas copias no se suben (`.gitignore`).
 
 Con Docker, desde `b2b/`: `docker compose up backoffice`. Las fotos de las piezas salen del servicio `fotos` (puerto 4180); sin él, cada pieza muestra el ícono de su categoría.
 
@@ -33,6 +33,7 @@ Verificación: `npm run tipos` y `npm run build`.
 | `/pedidos` | BO-02 Bandeja de pedidos (con estados de BO-02b) |
 | `/credito` | BO-04 Aprobaciones de crédito |
 | `/clientes` | BO-05 Clientes |
+| `/vendedores` | Vendedores: cartera, metas, tope de descuento y mapa «Dónde están» |
 | `/solicitudes` | BO-06 Solicitudes de registro |
 | `/catalogo` | BO-08 Catálogo (SAP), solo lectura |
 | `/devoluciones` | BO-09 Devoluciones |

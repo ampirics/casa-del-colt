@@ -56,6 +56,7 @@ function DialogoNuevo({ abierto, alCambiar }: { abierto: boolean; alCambiar: (v:
       piloto: d.blanca,
       lista_blanca: d.blanca,
       bloqueo_automatico: true,
+      pide_sin_vendedor: true,
       estado: "activo",
       usuarios: [],
       facturas: [],

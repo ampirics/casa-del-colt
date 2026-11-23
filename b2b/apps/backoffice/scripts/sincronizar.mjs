@@ -13,7 +13,7 @@ mkdirSync(generado, { recursive: true });
 mkdirSync(join(app, "public", "marca"), { recursive: true });
 
 cpSync(join(marca, "logo-casa-del-colt.png"), join(app, "public", "marca", "logo-casa-del-colt.png"));
-for (const archivo of ["tiendas.json", "cuentas.json"]) {
+for (const archivo of ["tiendas.json", "cuentas.json", "vendedores.json"]) {
   cpSync(join(datos, archivo), join(generado, archivo));
 }
 
@@ -45,4 +45,4 @@ const piezas = productos.map((p) => ({
 }));
 writeFileSync(join(generado, "catalogo.json"), JSON.stringify(piezas));
 
-console.log(`sincronizar: ${piezas.length} piezas, ${Object.keys(iconos).length} íconos, tiendas y cuentas`);
+console.log(`sincronizar: ${piezas.length} piezas, ${Object.keys(iconos).length} íconos, tiendas, cuentas y vendedores`);

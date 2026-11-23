@@ -21,6 +21,33 @@ export interface PedidoBO extends Pedido {
   error_sap: string | null;
   nota_interna: string | null;
   motivo_rechazo: string | null;
+  tomado_por: string | null;
+  descuento_pct: number | null;
+  descuento_estado: EstadoDescuento | null;
+}
+
+export type EstadoDescuento = "dentro" | "por_aprobar" | "aprobado" | "rechazado";
+
+export interface PosicionVendedor {
+  lat: number;
+  lon: number;
+  hora: string;
+  visita: string;
+  cliente_id: TiendaId | null;
+}
+
+export interface Vendedor {
+  codigo: string;
+  nombre: string;
+  ruta: string;
+  telefono: string;
+  comision_pct: number;
+  meta_mes: number;
+  tope_descuento_pct: number;
+  ventas_fuera: number;
+  visitas_previstas: number;
+  visitas_hechas: number;
+  posicion: PosicionVendedor | null;
 }
 
 export interface UsuarioTienda {
@@ -52,6 +79,7 @@ export interface Cliente {
   piloto: boolean;
   lista_blanca: boolean;
   bloqueo_automatico: boolean;
+  pide_sin_vendedor: boolean;
   estado: "activo" | "bloqueado" | "pendiente";
   usuarios: UsuarioTienda[];
   facturas: Factura[];

@@ -8,9 +8,10 @@ import { toast } from "@/lib/avisos";
 import { Encabezado } from "@/components/shell/encabezado";
 import { usePaneles } from "@/components/shell/paneles";
 import { Boton } from "@/components/ui/boton";
-import { Casilla, Chip, Filtro } from "@/components/ui/controles";
+import { Casilla, Chip, Consejo, Filtro } from "@/components/ui/controles";
+import { Icono } from "@/components/marca/icono";
 import { EstadoVacio, Tabla, Td, Th } from "@/components/ui/datos";
-import { Punto } from "@/components/ui/insignia";
+import { Insignia, Punto } from "@/components/ui/insignia";
 import { CANALES, ESTADOS, EstadoPedidoInsignia, EstadoSAPCelda, estadoSAPDe, etiquetaEstado, TEXTO_SAP } from "./estado";
 import { useDemo, contadores } from "@/datos/demo";
 import { enDuarte } from "@/datos/catalogo";
@@ -59,6 +60,7 @@ export function BandejaPedidos() {
   const [espera, setEspera] = useState(false);
   const [porConfirmar, setPorConfirmar] = useState(false);
   const [todoStock, setTodoStock] = useState(false);
+  const [conVendedor, setConVendedor] = useState(false);
   const [busqueda, setBusqueda] = useState("");
   const [pagina, setPagina] = useState(1);
   const [seleccion, setSeleccion] = useState<string[]>([]);
@@ -75,12 +77,13 @@ export function BandejaPedidos() {
       if (espera && p.estado !== "en_espera_de_credito") return false;
       if (porConfirmar && !p.lineas.some((l) => l.por_confirmar)) return false;
       if (todoStock && !llevaTodo(p)) return false;
+      if (conVendedor && !p.tomado_por) return false;
       if (q && !`${p.id} ${p.tienda}`.toLowerCase().includes(q)) return false;
       return true;
     });
-  }, [estado.pedidos, estado.ahora, canal, estadoF, periodo, fuera, espera, porConfirmar, todoStock, busqueda]);
+  }, [estado.pedidos, estado.ahora, canal, estadoF, periodo, fuera, espera, porConfirmar, todoStock, conVendedor, busqueda]);
 
-  const firma = [canal, estadoF, periodo, fuera, espera, porConfirmar, todoStock, busqueda].join("|");
+  const firma = [canal, estadoF, periodo, fuera, espera, porConfirmar, todoStock, conVendedor, busqueda].join("|");
   useEffect(() => {
     setPagina(1);
     setSeleccion([]);
@@ -93,7 +96,7 @@ export function BandejaPedidos() {
   const paginas = Math.max(1, Math.ceil(filtrados.length / POR_PAGINA));
   const visibles = filtrados.slice((pagina - 1) * POR_PAGINA, pagina * POR_PAGINA);
   const hoy = estado.pedidos.filter((p) => diasEntre(p.recibido, estado.ahora) === 0);
-  const hayFiltros = firma !== ["todos", "todos", "7", false, false, false, false, ""].join("|");
+  const hayFiltros = firma !== ["todos", "todos", "7", false, false, false, false, false, ""].join("|");
   const todosMarcados = visibles.length > 0 && visibles.every((p) => seleccion.includes(p.id));
   const seleccionados = estado.pedidos.filter((p) => seleccion.includes(p.id));
   const aprobados = seleccionados.filter((p) => p.estado === "aprobado");
@@ -107,13 +110,14 @@ export function BandejaPedidos() {
     setEspera(false);
     setPorConfirmar(false);
     setTodoStock(false);
+    setConVendedor(false);
     setBusqueda("");
   }
 
   function exportar(lista: PedidoBO[]) {
     descargarCSV(`pedidos-${estado.ahora.slice(0, 10)}.csv`, [
-      ["pedido", "recibido", "tienda", "canal", "lineas", "total", "estado", "sap"],
-      ...lista.map((p) => [p.id, p.recibido, p.tienda, CANALES[p.canal], p.lineas.length, p.total.toFixed(2), etiquetaEstado(p).texto, estadoSAPDe(p).texto]),
+      ["pedido", "recibido", "tienda", "canal", "tomado_por", "descuento_pct", "lineas", "total", "estado", "sap"],
+      ...lista.map((p) => [p.id, p.recibido, p.tienda, CANALES[p.canal], p.tomado_por ?? "", p.descuento_pct ?? "", p.lineas.length, p.total.toFixed(2), etiquetaEstado(p).texto, estadoSAPDe(p).texto]),
     ]);
     toast(`${lista.length} pedidos exportados`, { description: "Se descargó el archivo CSV." });
   }
@@ -177,6 +181,9 @@ export function BandejaPedidos() {
         </Chip>
         <Chip activo={todoStock} alCambiar={setTodoStock}>
           Se lleva todo el stock
+        </Chip>
+        <Chip activo={conVendedor} alCambiar={setConVendedor}>
+          Tomados por vendedor
         </Chip>
         <Filtro
           etiqueta="Periodo"
@@ -315,7 +322,18 @@ export function BandejaPedidos() {
                     </span>
                   </Td>
                   <Td className="whitespace-nowrap">{p.tienda}</Td>
-                  <Td>{CANALES[p.canal]}</Td>
+                  <Td className="whitespace-nowrap">
+                    <span className="inline-flex items-center gap-1.5">
+                      {CANALES[p.canal]}
+                      {p.tomado_por && (
+                        <Consejo texto={`Tomado por ${p.tomado_por}${p.descuento_pct ? ` · descuento ${p.descuento_pct} %` : ""}`}>
+                          <span className="inline-flex" aria-label={`Tomado por ${p.tomado_por}`}>
+                            <Icono nombre="nav-vendedor" className="h-5 w-5" />
+                          </span>
+                        </Consejo>
+                      )}
+                    </span>
+                  </Td>
                   <Td alinear="der" className="cifra">
                     {p.lineas.length}
                   </Td>
@@ -323,7 +341,14 @@ export function BandejaPedidos() {
                     {cifra(p.total)}
                   </Td>
                   <Td>
-                    <EstadoPedidoInsignia pedido={p} />
+                    <span className="flex flex-wrap items-center gap-1.5">
+                      <EstadoPedidoInsignia pedido={p} />
+                      {p.descuento_estado === "por_aprobar" && (
+                        <Insignia tono="aviso" punto={false}>
+                          Descuento por aprobar
+                        </Insignia>
+                      )}
+                    </span>
                   </Td>
                   <Td>
                     <EstadoSAPCelda pedido={p} />

@@ -89,6 +89,16 @@ export function diasEntre(desde: string, hasta: string) {
   return Math.round((claveDia(hasta) - claveDia(desde)) / 86_400_000);
 }
 
+export function mismoMes(a: string, b: string) {
+  const x = partes(a);
+  const y = partes(b);
+  return x.anio === y.anio && x.mes === y.mes;
+}
+
+export function diaDelMes(iso: string) {
+  return partes(iso).dia;
+}
+
 export function fechaCorta(iso: string) {
   const { dia, mes } = partes(iso);
   return `${dia} ${MESES[mes]}`;
