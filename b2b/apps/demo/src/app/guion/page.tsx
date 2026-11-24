@@ -11,6 +11,7 @@ import { cn } from "@/lib/utils";
 const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4100";
 const BACKOFFICE = process.env.NEXT_PUBLIC_BACKOFFICE_URL ?? "http://localhost:4120";
 const PORTAL = process.env.NEXT_PUBLIC_PORTAL_URL ?? "http://localhost:4110";
+const DEMO = process.env.NEXT_PUBLIC_CONSOLA_URL ?? "http://localhost:4130";
 const CLAVE_CONSOLA = "lcdc-demo-consola-v1";
 const CLAVE_GUION = "lcdc-guion-v1";
 
@@ -20,7 +21,7 @@ interface Paso {
   decir: string[];
   hacer: string[];
   ver: string;
-  enlace?: { texto: string; href: string };
+  enlaces?: { texto: string; href: string }[];
   ensayar?: boolean;
 }
 
@@ -114,7 +115,7 @@ const ACTOS: Acto[] = [
         ],
         hacer: ["Abrir el portal.", "Tocar «Comprador · Repuestos Rap» y luego «Entrar».", "Ir a «Catálogo» y filtrar por «Amortiguadores»."],
         ver: "Catálogo con fotos. En el menú no aparecen «Estado de cuenta» ni «Pagos».",
-        enlace: { texto: "Abrir el portal", href: `${PORTAL}/entrar` },
+        enlaces: [{ texto: "Abrir el portal", href: `${PORTAL}/entrar` }],
       },
       {
         id: "3b",
@@ -122,6 +123,7 @@ const ACTOS: Acto[] = [
         decir: ["La tienda que ya sabe lo que quiere no navega: pega sus códigos y cantidades, como en Excel, y el sistema valida cada línea al momento."],
         hacer: ["Ir a «Pedido rápido».", "Escribir un código y una cantidad."],
         ver: "La línea aparece validada, con su precio y su existencia.",
+        enlaces: [{ texto: "Abrir pedido rápido", href: `${PORTAL}/pedido-rapido` }],
         ensayar: true,
       },
     ],
@@ -147,7 +149,7 @@ const ACTOS: Acto[] = [
           "«Agregar 12 × KAYABA» → «Ver resumen» → «Confirmar pedido».",
         ],
         ver: "«Pedido P-26-10874 recibido · RD$ 42,182.64. Está aprobado y ya entró a SAP.»",
-        enlace: { texto: "Abrir WhatsApp simulado", href: "/whatsapp" },
+        enlaces: [{ texto: "Abrir WhatsApp simulado", href: `${DEMO}/whatsapp` }],
       },
       {
         id: "4b",
@@ -158,6 +160,7 @@ const ACTOS: Acto[] = [
         ],
         hacer: ["Señalar el panel «Lo que pasa por detrás»."],
         ver: "Cuatro eventos nuevos: pedido creado, orden de venta en SAP, mensaje de WhatsApp y correo.",
+        enlaces: [{ texto: "Abrir WhatsApp simulado", href: `${DEMO}/whatsapp` }],
       },
     ],
   },
@@ -176,7 +179,7 @@ const ACTOS: Acto[] = [
         ],
         hacer: ["Abrir el backoffice como ventas.", "Recorrer la bandeja de pedidos.", "Abrir un pedido para ver sus líneas y su línea de tiempo."],
         ver: "Bandeja con los pedidos, el canal de cada uno y su estado.",
-        enlace: { texto: "Abrir backoffice · ventas", href: bo("/pedidos", "ventas@lcdc.demo") },
+        enlaces: [{ texto: "Abrir backoffice · ventas", href: bo("/pedidos", "ventas@lcdc.demo") }],
       },
       {
         id: "5b",
@@ -187,7 +190,7 @@ const ACTOS: Acto[] = [
         ],
         hacer: ["Abrir el backoffice como crédito.", "Entrar a «Aprobaciones de crédito».", "Abrir una y aprobarla."],
         ver: "El pedido sale de la lista de aprobaciones y pasa a aprobado.",
-        enlace: { texto: "Abrir backoffice · crédito", href: bo("/credito", "credito@lcdc.demo") },
+        enlaces: [{ texto: "Abrir backoffice · crédito", href: bo("/credito", "credito@lcdc.demo") }],
         ensayar: true,
       },
       {
@@ -199,7 +202,7 @@ const ACTOS: Acto[] = [
         ],
         hacer: ["Abrir el backoffice como gerencia.", "Entrar a «Configuración» y mostrar las reglas."],
         ver: "Lista de reglas con sus interruptores.",
-        enlace: { texto: "Abrir backoffice · gerencia", href: bo("/configuracion", "gerencia@lcdc.demo") },
+        enlaces: [{ texto: "Abrir backoffice · gerencia", href: bo("/configuracion", "gerencia@lcdc.demo") }],
         ensayar: true,
       },
     ],
@@ -239,7 +242,7 @@ const ACTOS: Acto[] = [
         ],
         hacer: ["Abrir «Vendedores» en el backoffice.", "Tocar un vendedor para ver su cartera y cambiarle la meta.", "Tocar «Dónde están»."],
         ver: "Lista de nueve vendedores y el mapa con sus posiciones.",
-        enlace: { texto: "Abrir backoffice · vendedores", href: bo("/vendedores", "gerencia@lcdc.demo") },
+        enlaces: [{ texto: "Abrir backoffice · vendedores", href: bo("/vendedores", "gerencia@lcdc.demo") }],
       },
       {
         id: "6d",
@@ -247,7 +250,7 @@ const ACTOS: Acto[] = [
         decir: ["Este pedido lo tomó una vendedora con 8 % de descuento, y su tope es 5 %. Gerencia decide: lo aprueba o lo deja a precio de lista."],
         hacer: ["Ir a «Bandeja de pedidos» y abrir el P-26-10892.", "Tocar «Aprobar descuento»."],
         ver: "El aviso del descuento desaparece y el pedido se puede aprobar.",
-        enlace: { texto: "Abrir la bandeja", href: bo("/pedidos", "gerencia@lcdc.demo") },
+        enlaces: [{ texto: "Abrir la bandeja", href: bo("/pedidos", "gerencia@lcdc.demo") }],
       },
     ],
   },
@@ -266,7 +269,7 @@ const ACTOS: Acto[] = [
         ],
         hacer: ["Abrir el panel de control.", "Tocar «Simular caída de SAP»."],
         ver: "SAP aparece caído.",
-        enlace: { texto: "Abrir el panel de control", href: "/consola/control" },
+        enlaces: [{ texto: "Abrir el panel de control", href: `${DEMO}/consola/control` }],
         ensayar: true,
       },
       {
@@ -278,7 +281,7 @@ const ACTOS: Acto[] = [
         ],
         hacer: ["Hacer un pedido por WhatsApp, igual que antes.", "Abrir «Cola» en la consola y mostrar el pedido esperando."],
         ver: "El bot dice «SAP no responde ahora mismo: tu pedido quedó guardado».",
-        enlace: { texto: "Abrir la cola", href: "/consola/cola" },
+        enlaces: [{ texto: "Abrir WhatsApp simulado", href: `${DEMO}/whatsapp` }, { texto: "Abrir la cola", href: `${DEMO}/consola/cola` }],
         ensayar: true,
       },
       {
@@ -287,7 +290,7 @@ const ACTOS: Acto[] = [
         decir: ["Prendo SAP y los pedidos entran en orden, sin que nadie haga nada. Ningún pedido se pierde."],
         hacer: ["Volver al panel de control y tocar «Restaurar SAP»."],
         ver: "La cola se vacía y aparecen las órdenes de venta.",
-        enlace: { texto: "Abrir el panel de control", href: "/consola/control" },
+        enlaces: [{ texto: "Abrir el panel de control", href: `${DEMO}/consola/control` }],
         ensayar: true,
       },
     ],
@@ -335,7 +338,7 @@ const ACTOS: Acto[] = [
         ],
         hacer: ["Abrir la propuesta en la página 2."],
         ver: "Página «Una plataforma, cinco piezas».",
-        enlace: { texto: "Abrir la propuesta", href: "/propuesta.pdf" },
+        enlaces: [{ texto: "Abrir la propuesta", href: `${DEMO}/propuesta.pdf#page=2` }],
       },
       {
         id: "9b",
@@ -347,6 +350,7 @@ const ACTOS: Acto[] = [
         ],
         hacer: ["Pasar a la página 3."],
         ver: "Plan de implementación con fechas.",
+        enlaces: [{ texto: "Abrir la propuesta", href: `${DEMO}/propuesta.pdf#page=3` }],
       },
       {
         id: "9c",
@@ -358,6 +362,7 @@ const ACTOS: Acto[] = [
         ],
         hacer: ["Pasar por las páginas 4 y 5, y detenerse en el resumen de la 7."],
         ver: "Tabla «Las tres opciones, lado a lado».",
+        enlaces: [{ texto: "Abrir la propuesta", href: `${DEMO}/propuesta.pdf#page=4` }],
       },
       {
         id: "9d",
@@ -368,6 +373,7 @@ const ACTOS: Acto[] = [
         ],
         hacer: ["Mostrar la página 6."],
         ver: "Página «Qué garantiza cada parte».",
+        enlaces: [{ texto: "Abrir la propuesta", href: `${DEMO}/propuesta.pdf#page=6` }],
       },
       {
         id: "9e",
@@ -486,7 +492,9 @@ export default function Guion() {
             <li>
               En la app móvil: «Cuenta» → «Perfil» → <b className="text-texto">Reiniciar datos de la demo</b>.
             </li>
-            <li>Ten la app abierta en el simulador y este guion en otra ventana.</li>
+            <li>
+              Ten la app abierta en el simulador y este guion en otra ventana: <span className="cifra text-texto">{DEMO}/guion</span>
+            </li>
           </ol>
           <div className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-sm">
             {SERVICIOS.map((s) => (
@@ -544,14 +552,25 @@ export default function Guion() {
                         <li key={h}>{h}</li>
                       ))}
                     </ol>
-                    {p.enlace ? (
-                      <Boton asChild tamano="sm" className="mt-3">
-                        <a href={p.enlace.href} target="_blank" rel="noreferrer">
-                          {p.enlace.texto}
-                          <ExternalLink className="h-3.5 w-3.5" aria-hidden />
-                        </a>
-                      </Boton>
-                    ) : null}
+                    {p.enlaces ? (
+                      <ul className="mt-3 space-y-2">
+                        {p.enlaces.map((e) => (
+                          <li key={e.href} className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                            <Boton asChild tamano="sm">
+                              <a href={e.href} target="_blank" rel="noreferrer">
+                                {e.texto}
+                                <ExternalLink className="h-3.5 w-3.5" aria-hidden />
+                              </a>
+                            </Boton>
+                            <a href={e.href} target="_blank" rel="noreferrer" className="cifra break-all text-sm text-texto-2 underline underline-offset-2">
+                              {e.href}
+                            </a>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="mt-3 text-sm text-texto-3">Sin dirección: {acto.donde.replace(/\.$/, "")}.</p>
+                    )}
 
                     <label className={cn("mt-5 flex cursor-pointer items-start gap-3 border-t border-linea pt-4", hecho && "text-[#178A4C]")}>
                       <input type="checkbox" checked={hecho} onChange={() => alternar(p.id)} className="mt-1 h-5 w-5 accent-[#178A4C]" />
