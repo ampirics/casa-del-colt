@@ -7,6 +7,7 @@ import type {
   Carrito,
   Categoria,
   ClienteCartera,
+  DemandaNoAtendida,
   FichaCliente,
   Credito,
   Devolucion,
@@ -228,6 +229,7 @@ const vendedores: Record<string, Vendedor & { meta: number; cartera: string[] }>
 const DESCUENTO_MAXIMO = 15;
 const CARTERA_BASE: Record<string, string[]> = { "5": ["rap", "santiago", "nueva"] };
 const agregados = new Set<string>();
+const demanda: DemandaNoAtendida[] = [];
 
 const usuarios: Record<string, { clave: string; nombre: string; rol: Usuario["rol"]; tienda: string; vendedor?: string }> = {
   "vendedor@lcdc.demo": { clave: "Pista2026", nombre: "Luis Almonte", rol: "lcdc-vendedor", tienda: "rap", vendedor: "5" },
@@ -263,6 +265,7 @@ export const demo = {
     for (const u of Object.keys(usuarios)) delete usuarios[u];
     Object.assign(usuarios, USUARIOS_BASE);
     agregados.clear();
+    demanda.length = 0;
     for (const [codigo, base] of Object.entries(CARTERA_BASE)) vendedores[codigo].cartera = [...base];
   },
   restaurar(usuario: Usuario, tiendaId: string) {
@@ -752,6 +755,7 @@ export const apiLocal: Api = {
         pedidosHoy: delMes.filter((p) => p.tomadoPor === v.nombre && new Date(p.recibido).toDateString() === hoy.toDateString()),
         visitasHechas: tiendas.filter((d) => d.visitaHoy).length,
         visitasTotal: tiendas.length,
+        demanda: [...demanda],
       };
     }, 200),
 
@@ -811,6 +815,16 @@ export const apiLocal: Api = {
       v.cartera.push(id);
       return clienteDe(id);
     }, 500),
+
+  registrarDemanda: (datos) =>
+    red(() => {
+      const d = deCartera(datos.tiendaId);
+      const texto = datos.texto.trim();
+      if (texto.length < 3) throw new ErrorApi("invalido", "Escribe qué pieza pidió");
+      if (!Number.isInteger(datos.cantidad) || datos.cantidad < 1) throw new ErrorApi("invalido", "La cantidad debe ser 1 o más");
+      demanda.unshift({ id: "DM-" + (demanda.length + 1), tienda: d.tienda.nombre, texto, cantidad: datos.cantidad, fecha: new Date().toISOString() });
+      return [...demanda];
+    }, 200),
 
   usuariosTienda: () => red(() => usuariosDe(tienda().tienda.id), 150),
 

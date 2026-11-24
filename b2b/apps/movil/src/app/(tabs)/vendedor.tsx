@@ -190,6 +190,22 @@ export default function MiDia() {
                 </Tarjeta>
               )}
             </Entrada>
+
+            {datos.resumen.demanda.length > 0 ? (
+              <Entrada orden={4}>
+                <TituloSeccion>Te pidieron y no tenemos</TituloSeccion>
+                <Tarjeta style={{ paddingVertical: 4 }}>
+                  {datos.resumen.demanda.map((x) => (
+                    <View key={x.id} style={{ paddingVertical: 8 }}>
+                      <Texto v="fuerte">{x.texto}</Texto>
+                      <Texto v="mini" tono={color.gris3}>
+                        {x.tienda} · {x.cantidad} und. · {hora(x.fecha)}
+                      </Texto>
+                    </View>
+                  ))}
+                </Tarjeta>
+              </Entrada>
+            ) : null}
           </>
         ) : null}
       </View>

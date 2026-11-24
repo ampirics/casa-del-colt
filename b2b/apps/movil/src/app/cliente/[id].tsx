@@ -23,6 +23,8 @@ export default function FichaDelCliente() {
   const [telefono, setTelefono] = useState("");
   const [nota, setNota] = useState("");
   const [guardando, setGuardando] = useState(false);
+  const [pieza, setPieza] = useState("");
+  const [cuantas, setCuantas] = useState("1");
 
   useFocusEffect(
     useCallback(() => {
@@ -56,6 +58,16 @@ export default function FichaDelCliente() {
       await api.registrarVisita(c.id);
       await recargar(true);
       aviso.mostrar(`Visita registrada · ${c.nombre}`);
+    } catch (x) {
+      aviso.error(x);
+    }
+  };
+  const registrarDemanda = async () => {
+    try {
+      await api.registrarDemanda({ tiendaId: c.id, texto: pieza, cantidad: Number(cuantas) });
+      setPieza("");
+      setCuantas("1");
+      aviso.mostrar("Registrado. Compras lo verá como demanda no atendida.");
     } catch (x) {
       aviso.error(x);
     }
@@ -203,6 +215,18 @@ export default function FichaDelCliente() {
             </Tarjeta>
           </View>
         ) : null}
+
+        <Tarjeta style={{ gap: esp.m }}>
+          <View>
+            <Texto v="fuerte">Pidió algo que no tenemos</Texto>
+            <Texto v="mini" tono={color.gris4}>
+              Queda registrado para compras, como demanda no atendida.
+            </Texto>
+          </View>
+          <Campo etiqueta="Pieza y vehículo" value={pieza} onChangeText={setPieza} placeholder="Ej. bomba de agua Sonata 2015" />
+          <Campo etiqueta="Cantidad" value={cuantas} onChangeText={setCuantas} keyboardType="number-pad" />
+          <Boton titulo="Registrar" tipo="contorno" chico alTocar={registrarDemanda} deshabilitado={!pieza.trim()} />
+        </Tarjeta>
 
         <View>
           <TituloSeccion>Usuarios de la tienda</TituloSeccion>

@@ -317,6 +317,9 @@ test("el vendedor ve la ficha, edita el contacto y registra un cliente nuevo", a
   await api.ponerEnCarrito(piezas[0].codigo, 1);
   await rechaza(() => api.enviarPedido(), "sin_permiso");
   await rechaza(() => api.fichaCliente("kyp"), "sin_permiso");
+  await rechaza(() => api.registrarDemanda({ tiendaId: "rap", texto: "", cantidad: 1 }), "invalido");
+  await api.registrarDemanda({ tiendaId: "rap", texto: "Bomba de agua Sonata 2015", cantidad: 2 });
+  assert.equal((await api.resumenVendedor()).demanda[0].tienda, "Repuestos Rap");
 });
 
 test("el dueño agrega y quita usuarios de su tienda", async () => {

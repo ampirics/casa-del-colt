@@ -153,6 +153,7 @@ export const apiRemota: Api = {
   fichaCliente: noEnContrato("La ficha del cliente"),
   editarCliente: noEnContrato("La ficha del cliente"),
   registrarCliente: noEnContrato("El alta de clientes por el vendedor"),
+  registrarDemanda: noEnContrato("La demanda no atendida del vendedor"),
   usuariosTienda: noEnContrato("Los usuarios de la tienda"),
   agregarUsuario: noEnContrato("Los usuarios de la tienda"),
   quitarUsuario: noEnContrato("Los usuarios de la tienda"),

@@ -220,6 +220,15 @@ export interface ResumenVendedor {
   pedidosHoy: Pedido[];
   visitasHechas: number;
   visitasTotal: number;
+  demanda: DemandaNoAtendida[];
+}
+
+export interface DemandaNoAtendida {
+  id: string;
+  tienda: string;
+  texto: string;
+  cantidad: number;
+  fecha: string;
 }
 
 export interface Frecuente {
@@ -299,6 +308,7 @@ export interface Api {
   fichaCliente(tiendaId: string): Promise<FichaCliente>;
   editarCliente(tiendaId: string, datos: { telefono: string; contacto: string; nota: string }): Promise<FichaCliente>;
   registrarCliente(datos: { rnc: string; nombre: string; ciudad: string; direccion: string; contacto: string; telefono: string }): Promise<ClienteCartera>;
+  registrarDemanda(datos: { tiendaId: string; texto: string; cantidad: number }): Promise<DemandaNoAtendida[]>;
   usuariosTienda(): Promise<UsuarioTienda[]>;
   agregarUsuario(datos: { nombre: string; usuario: string; rol: "tienda-dueno" | "tienda-comprador" }): Promise<UsuarioTienda[]>;
   quitarUsuario(usuario: string): Promise<UsuarioTienda[]>;
