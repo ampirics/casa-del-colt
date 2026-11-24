@@ -4,7 +4,8 @@ import { ScrollView, View } from "react-native";
 import { api, type Factura } from "@/api";
 import { Encabezado, Pantalla } from "@/componentes/armazon";
 import { Boton, Cargando, Chip, ErrorCarga, Filtro, Icono, Texto, Vacio } from "@/componentes/base";
-import { useAviso, usePermisos } from "@/estado/almacenes";
+import { useAviso, usePermisos, useSesion } from "@/estado/almacenes";
+import { imprimirEstadoDeCuenta, imprimirFactura } from "@/componentes/documento";
 import { useCarga } from "@/estado/useCarga";
 import { diasDesde, dinero, fechaCorta } from "@/tema/formato";
 import { color, esp, fuente, radio } from "@/tema/tema";
@@ -28,7 +29,8 @@ export default function EstadoDeCuenta() {
   );
   const saldo = datos?.reduce((a, f) => a + f.saldo, 0) ?? 0;
   const lista = datos?.filter(filtros.find((f) => f.id === filtro)!.pasa) ?? [];
-  const pdf = (que: string) => aviso.mostrar(`${que} se envía a tu correo. En esta demo no se genera el archivo.`);
+  const tienda = useSesion((s) => s.sesion)!.tienda;
+  const documento = (f: () => Promise<void>) => f().catch(() => aviso.mostrar("No se pudo abrir el documento."));
 
   return (
     <Pantalla encabezado={<Encabezado titulo="Estado de cuenta" atras={() => router.navigate("/cuenta")} />} alRefrescar={() => recargar(true)}>
@@ -40,16 +42,17 @@ export default function EstadoDeCuenta() {
         ) : null
       ) : (
         <View style={{ gap: esp.m }}>
-          <View style={{ backgroundColor: color.negro, padding: esp.m, flexDirection: "row", alignItems: "center", gap: esp.m }}>
-            <View style={{ flex: 1 }}>
-              <Texto v="mini" tono="#C8C8C8">
-                Saldo al {fechaCorta(new Date().toISOString())}
-              </Texto>
-              <Texto tono={color.blanco} style={{ fontFamily: fuente.numero, fontSize: 26, lineHeight: 30 }}>
-                {dinero(saldo)}
-              </Texto>
+          <View style={{ backgroundColor: saldo > 0 ? color.rojoSuave : color.gris1, borderLeftWidth: 4, borderLeftColor: saldo > 0 ? color.rojo : color.gris2, padding: esp.m, gap: esp.s }}>
+            <Texto v="mini" tono={color.gris4}>
+              Debes al {fechaCorta(new Date().toISOString())}
+            </Texto>
+            <Texto tono={saldo > 0 ? color.rojo : color.tinta} style={{ fontFamily: fuente.numero, fontSize: 28, lineHeight: 32 }}>
+              {dinero(saldo)}
+            </Texto>
+            <View style={{ flexDirection: "row", gap: esp.s }}>
+              {puedePagar && saldo > 0 ? <Boton titulo="Pagar" alTocar={() => router.push("/pagar")} chico style={{ flex: 1 }} /> : null}
+              <Boton titulo="Estado de cuenta en PDF" tipo="contorno" alTocar={() => documento(() => imprimirEstadoDeCuenta(datos, tienda))} chico style={{ flex: 1.4 }} />
             </View>
-            {puedePagar && saldo > 0 ? <Boton titulo="Pagar" alTocar={() => router.push("/pagar")} chico /> : <Boton titulo="PDF del mes" tipo="contorno" alTocar={() => pdf("El estado de cuenta del mes")} chico />}
           </View>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -esp.m }} contentContainerStyle={{ paddingHorizontal: esp.m, gap: esp.s }}>
             {filtros.map((f) => (
@@ -81,7 +84,7 @@ export default function EstadoDeCuenta() {
                       <Texto v="numero" tono={nota ? color.exito : color.tinta} style={{ fontSize: 16 }}>
                         {dinero(f.monto)}
                       </Texto>
-                      <Boton titulo="PDF" tipo="contorno" alTocar={() => pdf(`La factura ${f.numero}`)} chico style={{ minHeight: 44, borderRadius: radio }} />
+                      <Boton titulo="PDF" tipo="contorno" alTocar={() => documento(() => imprimirFactura(f, tienda))} chico style={{ minHeight: 44, borderRadius: radio }} />
                     </View>
                   </View>
                 );

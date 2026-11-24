@@ -99,6 +99,7 @@ export interface Credito {
   plazoDias: number;
   bloqueada: boolean;
   facturasVencidas: number;
+  vencido?: number;
 }
 
 export interface Factura {
@@ -154,6 +155,8 @@ export interface Tienda {
   cliente: string;
   vendedor: { nombre: string; telefono: string };
   estadoCuenta: "activa" | "pendiente";
+  telefono?: string;
+  contacto?: string;
 }
 
 export interface Usuario {
@@ -175,6 +178,23 @@ export interface Sesion {
   usuario: Usuario;
   tienda: Tienda;
   vendedor?: Vendedor;
+}
+
+export interface UsuarioTienda {
+  usuario: string;
+  nombre: string;
+  rol: Rol;
+}
+
+export interface FichaCliente {
+  cliente: ClienteCartera;
+  tienda: Tienda;
+  credito: Credito;
+  usuarios: UsuarioTienda[];
+  vencidas: Factura[];
+  pedidos: Pedido[];
+  frecuentes: Frecuente[];
+  nota: string;
 }
 
 export interface ClienteCartera {
@@ -276,4 +296,10 @@ export interface Api {
   resumenVendedor(): Promise<ResumenVendedor>;
   registrarVisita(tiendaId: string): Promise<ClienteCartera[]>;
   ponerDescuento(pct: number): Promise<Carrito>;
+  fichaCliente(tiendaId: string): Promise<FichaCliente>;
+  editarCliente(tiendaId: string, datos: { telefono: string; contacto: string; nota: string }): Promise<FichaCliente>;
+  registrarCliente(datos: { rnc: string; nombre: string; ciudad: string; direccion: string; contacto: string; telefono: string }): Promise<ClienteCartera>;
+  usuariosTienda(): Promise<UsuarioTienda[]>;
+  agregarUsuario(datos: { nombre: string; usuario: string; rol: "tienda-dueno" | "tienda-comprador" }): Promise<UsuarioTienda[]>;
+  quitarUsuario(usuario: string): Promise<UsuarioTienda[]>;
 }

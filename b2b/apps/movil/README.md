@@ -104,6 +104,10 @@ El adaptador `api` no puede cubrir estas funciones porque el contrato todavía n
 ## Pendiente
 
 - Modo vendedor: con `vendedor@lcdc.demo` la app cambia a «Mi día» (meta del mes, comisión estimada, ruta y visitas) y «Cartera». El vendedor toma pedidos por un cliente de su cartera y aplica un descuento; por encima de su tope el descuento queda por aprobar. La meta, el tope y las visitas son datos de ejemplo de la app: no están en el contrato de la API. No hay GPS ni trabajo sin internet todavía.
+- El vendedor abre la ficha de cada cliente (datos, contacto, crédito, facturas vencidas, pedidos y usuarios), edita el contacto y registra clientes nuevos, que quedan en revisión.
+- El dueño agrega y quita usuarios de su tienda desde el perfil. Las facturas y el estado de cuenta se abren en PDF con `expo-print`.
+- Una tienda de contado recibe una factura al enviar el pedido; al pagarla, el pedido pasa a aprobado.
+- «Ocultar precios» (perfil, controles de la demo) imita la regla de LCDC: la tienda busca y pide sin ver precios.
 - Sin IA real: el asistente es un chat que reconoce la intención por palabras clave (`src/api/intencion.ts`) y responde con los datos de la tienda o buscando en el catálogo. No genera texto ni inventa precios. El contrato solo tiene las preguntas predefinidas; el texto libre no está en `openapi.yaml`.
 - Los PDF de facturas y estado de cuenta no se generan en la demo.
 - Sin modo sin conexión real: hay un interruptor en Perfil que simula la falla para ver los estados de error.

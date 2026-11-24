@@ -47,6 +47,8 @@ export default function Raiz() {
           <Stack.Screen name="pagar" />
           <Stack.Screen name="pago/[id]" options={{ gestureEnabled: false, animation: "fade_from_bottom" }} />
           <Stack.Screen name="devolucion-nueva" />
+          <Stack.Screen name="cliente/[id]" />
+          <Stack.Screen name="cliente-nuevo" options={{ animation: "slide_from_bottom" }} />
         </Stack.Protected>
       </Stack>
       {sesion ? <PanelAsistente /> : null}

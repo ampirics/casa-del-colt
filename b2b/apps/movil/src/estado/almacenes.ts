@@ -167,10 +167,16 @@ export const useModoDemo = create<{ sinConexion: boolean; poner(v: boolean): voi
   },
 }));
 
+export const usePrecios = create<{ ocultos: boolean; ocultar(v: boolean): void }>((set) => ({
+  ocultos: false,
+  ocultar: (ocultos) => set({ ocultos }),
+}));
+
 export function usePermisos() {
   const sesion = useSesion((s) => s.sesion);
   const activa = sesion?.tienda.estadoCuenta === "activa";
   const dueno = sesion?.usuario.rol === "tienda-dueno";
   const vendedor = sesion?.vendedor ?? null;
-  return { verPrecios: !!activa || !!vendedor, puedePedir: !!activa, puedePagar: !!activa && !!dueno, esDueno: !!dueno, esVendedor: !!vendedor, vendedor };
+  const ocultos = usePrecios((x) => x.ocultos);
+  return { verPrecios: (!!activa || !!vendedor) && !ocultos, preciosOcultos: ocultos, puedePedir: !!activa, puedePagar: !!activa && !!dueno, esDueno: !!dueno, esVendedor: !!vendedor, vendedor };
 }

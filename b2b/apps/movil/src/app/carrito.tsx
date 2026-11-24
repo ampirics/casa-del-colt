@@ -15,7 +15,8 @@ export default function Carrito() {
   const { cambiar, quitar } = useAgregar();
   const aviso = useAviso();
   const descontar = useCarrito((s) => s.descontar);
-  const { vendedor } = usePermisos();
+  const { vendedor, preciosOcultos } = usePermisos();
+  const monto = (n: number, decimales?: boolean) => (preciosOcultos ? "Al facturar" : dinero(n, decimales));
   const [enviando, setEnviando] = useState(false);
   const { datos: cuenta, recargar: recargarCuenta } = useCarga(async () => ({ credito: await api.credito(), pedidos: await api.pedidos() }), []);
 
@@ -103,7 +104,7 @@ export default function Carrito() {
               Total con ITBIS
             </Texto>
             <Texto v="numero" style={{ fontSize: 18 }}>
-              {dinero(carrito.total, true)}
+              {monto(carrito.total, true)}
             </Texto>
           </View>
           <Boton titulo="Enviar pedido" icono="nav-pedidos" alTocar={enviar} cargando={enviando} deshabilitado={!!credito?.bloqueada} />
@@ -114,7 +115,7 @@ export default function Carrito() {
         {credito?.bloqueada ? (
           <Aviso icono="est-bloqueado" titulo="Tu cuenta está bloqueada" texto="Paga las facturas de más de 60 días para poder enviar este pedido. El carrito se queda guardado." />
         ) : carrito.pasaDelDisponiblePor > 0 ? (
-          <Aviso icono="est-credito-espera" titulo={`Este pedido pasa tu disponible por ${dinero(carrito.pasaDelDisponiblePor, true)}`} texto="Quedará en espera de aprobación de crédito. Te avisamos cuando lo aprueben." />
+          <Aviso icono="est-credito-espera" titulo={`Este pedido pasa tu disponible por ${monto(carrito.pasaDelDisponiblePor, true)}`} texto="Quedará en espera de aprobación de crédito. Te avisamos cuando lo aprueben." />
         ) : !conCredito && credito ? (
           <Aviso tono="gris" icono="nav-pagar" titulo="Tu tienda paga antes del despacho" texto="Al enviar el pedido te decimos cómo pagar con tarjeta o transferencia." />
         ) : null}
@@ -141,10 +142,10 @@ export default function Carrito() {
                 <Cantidad valor={l.cantidad} alCambiar={(n) => cambiar(l.pieza.codigo, n)} alQuitar={() => confirmarQuitar(l.pieza.codigo, l.pieza.nombre)} />
                 <View style={{ alignItems: "flex-end" }}>
                   <Texto v="numero" style={{ fontSize: 16 }}>
-                    {dinero(l.subtotal)}
+                    {monto(l.subtotal)}
                   </Texto>
                   <Texto v="mini" tono={color.gris3} style={{ fontFamily: fuente.numeroRegular }}>
-                    {dinero(l.pieza.precio)} c/u
+                    {monto(l.pieza.precio)} c/u
                   </Texto>
                 </View>
               </View>
@@ -158,11 +159,11 @@ export default function Carrito() {
         </Tarjeta>
 
         <Tarjeta>
-          <FilaDato etiqueta={`Subtotal (${carrito.lineas.length} líneas · ${carrito.unidades} und.)`} valor={dinero(carrito.subtotal, true)} />
-          {carrito.descuento ? <FilaDato etiqueta={`Descuento del vendedor ${carrito.descuentoPct} %`} valor={`- ${dinero(carrito.descuento, true)}`} tono={color.rojo} /> : null}
-          <FilaDato etiqueta="ITBIS 18 %" valor={dinero(carrito.itbis, true)} />
+          <FilaDato etiqueta={`Subtotal (${carrito.lineas.length} líneas · ${carrito.unidades} und.)`} valor={monto(carrito.subtotal, true)} />
+          {carrito.descuento ? <FilaDato etiqueta={`Descuento del vendedor ${carrito.descuentoPct} %`} valor={`- ${monto(carrito.descuento, true)}`} tono={color.rojo} /> : null}
+          <FilaDato etiqueta="ITBIS 18 %" valor={monto(carrito.itbis, true)} />
           <View style={{ height: 1, backgroundColor: color.gris2, marginVertical: 6 }} />
-          <FilaDato etiqueta="Total" valor={dinero(carrito.total, true)} fuerte />
+          <FilaDato etiqueta="Total" valor={monto(carrito.total, true)} fuerte />
         </Tarjeta>
 
         {vendedor ? (
@@ -199,7 +200,7 @@ export default function Carrito() {
               <View style={{ width: `${Math.min(100 - Math.min(100, (credito.usado / credito.limite) * 100), (carrito.total / credito.limite) * 100)}%`, backgroundColor: color.rojo }} />
             </View>
             <Texto v="mini" tono={color.gris4} style={{ fontFamily: fuente.numeroRegular }}>
-              Usado {dinero(credito.usado)} · este pedido {dinero(carrito.total, true)} · límite {dinero(credito.limite)}
+              Usado {dinero(credito.usado)} · este pedido {monto(carrito.total, true)} · límite {dinero(credito.limite)}
             </Texto>
           </Tarjeta>
         ) : null}

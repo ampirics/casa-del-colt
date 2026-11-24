@@ -170,8 +170,9 @@ function InicioTienda() {
                 <ResumenCredito credito={datos.credito} />
               </>
             ) : (
-              <Entrada>
+              <Entrada style={{ gap: esp.s }}>
                 <ResumenCredito credito={datos.credito} pasa={carrito?.pasaDelDisponiblePor} />
+                {puedePagar && datos.credito.usado > 0 ? <Boton titulo={(datos.credito.vencido ?? 0) > 0 ? "Pagar lo vencido" : "Pagar facturas"} icono="nav-pagar" tipo={(datos.credito.vencido ?? 0) > 0 ? "primario" : "contorno"} chico alTocar={() => router.push("/pagar")} /> : null}
               </Entrada>
             )}
 

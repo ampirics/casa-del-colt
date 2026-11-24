@@ -295,6 +295,60 @@ test("el vendedor toma pedidos por sus clientes, con descuento y comisión", asy
   assert.equal((await api.pedido(pedido.id)).tomadoPor, "Luis Almonte");
 });
 
+test("el vendedor ve la ficha, edita el contacto y registra un cliente nuevo", async () => {
+  await entrar("vendedor@lcdc.demo");
+  const ficha = await api.fichaCliente("rap");
+  assert.equal(ficha.tienda.rnc, "1-31-48207-5");
+  assert.equal(ficha.usuarios.length, 2);
+  assert.ok(ficha.pedidos.length > 0 && ficha.frecuentes.length > 0);
+  await rechaza(() => api.editarCliente("rap", { telefono: "123", contacto: "x", nota: "" }), "invalido");
+  const editada = await api.editarCliente("rap", { telefono: "809-555-0199", contacto: "Ramón R.", nota: "Prefiere visita los martes" });
+  assert.equal(editada.tienda.telefono, "809-555-0199");
+  assert.equal(editada.nota, "Prefiere visita los martes");
+
+  const datos = { rnc: "131999888", nombre: "Repuestos La Fuente", ciudad: "Moca", direccion: "Calle Duarte 10", contacto: "Pedro Gil", telefono: "8095550111" };
+  await rechaza(() => api.registrarCliente({ ...datos, rnc: "12" }), "invalido");
+  const nuevo = await api.registrarCliente(datos);
+  assert.equal(nuevo.estado, "pendiente");
+  assert.equal((await api.cartera()).length, 4);
+  await rechaza(() => api.registrarCliente(datos), "invalido");
+  await api.atender(nuevo.id);
+  const { piezas } = await api.buscarPiezas({ soloDisponibles: true });
+  await api.ponerEnCarrito(piezas[0].codigo, 1);
+  await rechaza(() => api.enviarPedido(), "sin_permiso");
+  await rechaza(() => api.fichaCliente("kyp"), "sin_permiso");
+});
+
+test("el dueño agrega y quita usuarios de su tienda", async () => {
+  await entrar("compras@rap.demo");
+  await rechaza(() => api.agregarUsuario({ nombre: "Ana Pérez", usuario: "ana@rap.demo", rol: "tienda-comprador" }), "sin_permiso");
+  await entrar("dueno@rap.demo");
+  await rechaza(() => api.agregarUsuario({ nombre: "Ana Pérez", usuario: "no-es-correo", rol: "tienda-comprador" }), "invalido");
+  assert.equal((await api.agregarUsuario({ nombre: "Ana Pérez", usuario: "ana@rap.demo", rol: "tienda-comprador" })).length, 3);
+  await rechaza(() => api.agregarUsuario({ nombre: "Ana Pérez", usuario: "ana@rap.demo", rol: "tienda-comprador" }), "invalido");
+  assert.equal((await entrar("ana@rap.demo")).tienda.id, "rap");
+  await rechaza(() => api.pagar({ metodo: "tarjeta", facturas: ["B0100017904"], monto: 1, tarjeta: "4242424242424242" }), "sin_permiso");
+  await entrar("dueno@rap.demo");
+  await rechaza(() => api.quitarUsuario("dueno@rap.demo"), "invalido");
+  assert.equal((await api.quitarUsuario("ana@rap.demo")).length, 2);
+  await rechaza(() => entrar("ana@rap.demo"), "credenciales");
+});
+
+test("la tienda de contado paga el pedido y pasa a aprobado", async () => {
+  await entrar("dueno@kyp.demo");
+  const { piezas } = await api.buscarPiezas({ soloDisponibles: true });
+  await api.ponerEnCarrito(piezas[0].codigo, 2);
+  const pedido = await api.enviarPedido();
+  assert.equal(pedido.estado, "recibido");
+  assert.ok(pedido.factura);
+  const credito = await api.credito();
+  assert.equal(credito.usado, pedido.total);
+  const pago = await api.pagar({ metodo: "tarjeta", facturas: [pedido.factura!], monto: pedido.total, tarjeta: "4242424242424242" });
+  assert.equal(pago.estado, "aprobado");
+  assert.equal((await api.pedido(pedido.id)).estado, "aprobado");
+  assert.equal((await api.credito()).usado, 0);
+});
+
 test("los datos de una tienda no se mezclan con los de otra", async () => {
   await entrar("dueno@rap.demo");
   const { piezas } = await api.buscarPiezas({});

@@ -57,7 +57,7 @@ export default function DetallePieza() {
             ) : null}
             <View style={{ flexDirection: "row", gap: esp.s, alignItems: "center" }}>
               <Cantidad valor={cantidad} alCambiar={setCantidad} />
-              <Boton titulo={`${enCarrito ? "Actualizar" : p.cantidadTotal === 0 ? "Pedir" : "Agregar"} · ${dinero(p.precio * cantidad)}`} icono="nav-carrito" alTocar={poner} cargando={enviando} style={{ flex: 1 }} />
+              <Boton titulo={`${enCarrito ? "Actualizar" : p.cantidadTotal === 0 ? "Pedir" : "Agregar"}${verPrecios ? ` · ${dinero(p.precio * cantidad)}` : ""}`} icono="nav-carrito" alTocar={poner} cargando={enviando} style={{ flex: 1 }} />
             </View>
           </View>
         ) : undefined

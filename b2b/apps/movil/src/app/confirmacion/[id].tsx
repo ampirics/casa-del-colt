@@ -10,7 +10,7 @@ import { color, esp, fuente } from "@/tema/tema";
 
 export default function Confirmacion() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { puedePagar } = usePermisos();
+  const { puedePagar, esVendedor } = usePermisos();
   const { datos, cargando, error, recargar, sinConexion } = useCarga(async () => ({ p: await api.pedido(id), credito: await api.credito() }), [id]);
   const p = datos?.p;
   const sinCredito = datos ? datos.credito.limite <= 0 : false;
@@ -41,7 +41,11 @@ export default function Confirmacion() {
           </View>
 
           {p.estado === "en_espera_de_credito" ? <Aviso icono="est-credito-espera" titulo="En espera de aprobación de crédito" texto="Pasa tu disponible. Crédito lo revisa en horario laboral y te avisamos." /> : null}
-          {sinCredito ? <Aviso tono="gris" icono="nav-pagar" titulo="Falta el pago para despachar" texto="Tu tienda no tiene crédito. Tu vendedor te confirma el monto final y cómo pagar con tarjeta o transferencia." /> : null}
+          {sinCredito ? (
+            <Aviso icono="nav-pagar" titulo="Paga este pedido para que se despache" texto={esVendedor ? "Este cliente es de contado. Paga desde su app, con tarjeta o transferencia, y el pedido pasa al almacén." : puedePagar ? "Tu tienda es de contado. Paga con tarjeta o transferencia y el pedido pasa al almacén." : "Tu tienda es de contado. El dueño de la tienda lo paga desde su cuenta."}>
+              {puedePagar ? <Boton titulo={`Pagar ${dinero(p.total, true)}`} icono="nav-pagar" chico alTocar={() => router.push("/pagar")} style={{ marginTop: 8 }} /> : null}
+            </Aviso>
+          ) : null}
 
           <Tarjeta>
             <FilaDato etiqueta="Líneas" valor={`${p.lineas.length}${porConfirmar ? ` · ${porConfirmar} por confirmar` : ""}`} />
@@ -55,7 +59,7 @@ export default function Confirmacion() {
           </Tarjeta>
 
           <View style={{ flexDirection: "row", gap: esp.s }}>
-            <Boton titulo="Ver mi pedido" tipo="negro" alTocar={() => (router.dismissAll(), router.navigate(`/pedido/${p.id}`))} style={{ flex: 1 }} />
+            <Boton titulo="Ver el pedido" alTocar={() => (router.dismissAll(), router.navigate(`/pedido/${p.id}`))} style={{ flex: 1 }} />
             <Boton titulo="Seguir comprando" tipo="contorno" alTocar={() => (router.dismissAll(), router.navigate("/inicio"))} style={{ flex: 1 }} />
           </View>
           {puedePagar && !sinCredito && datos!.credito.facturasVencidas > 0 ? <Boton titulo="Pagar facturas vencidas" tipo="texto" alTocar={() => router.push("/pagar")} /> : null}

@@ -117,9 +117,8 @@ export default function Pagar() {
 
       <Texto v="fuerte">¿Cómo quieres pagar?</Texto>
       <View style={{ gap: esp.s }}>
-        <Opcion titulo="Tarjeta de crédito o débito" detalle="Pasarela Azul (simulada en la demo) · se aplica al instante" activa={metodo === "tarjeta"} alTocar={() => (setMetodo("tarjeta"), setErrores({}))} />
+        <Opcion titulo="Tarjeta de crédito o débito" detalle="Pasarela Azul · se aplica al instante" activa={metodo === "tarjeta"} alTocar={() => (setMetodo("tarjeta"), setErrores({}))} />
         <Opcion titulo="Transferencia bancaria" detalle="Sube la foto del comprobante · se valida en horario laboral" activa={metodo === "transferencia"} alTocar={() => (setMetodo("transferencia"), setErrores({}))} />
-        <Opcion titulo="Apple Pay" detalle="Todavía no disponible" activa={false} alTocar={() => {}} deshabilitada etiqueta="PRÓXIMAMENTE" />
       </View>
 
       {metodo === "tarjeta" ? (

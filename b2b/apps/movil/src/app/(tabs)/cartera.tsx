@@ -41,9 +41,12 @@ export default function Cartera() {
         <ErrorCarga sinConexion={sinConexion} alReintentar={() => recargar()} que="tu cartera" />
       ) : (
         <View style={{ gap: esp.m }}>
-          <Texto v="chico" tono={color.gris4}>
-            {datos?.length ?? 0} clientes asignados. Los datos de cada cliente vienen de SAP.
-          </Texto>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: esp.s }}>
+            <Texto v="chico" tono={color.gris4} style={{ flex: 1 }}>
+              {datos?.length ?? 0} clientes asignados. Los datos de cada cliente vienen de SAP.
+            </Texto>
+            <Boton titulo="+ Cliente" chico alTocar={() => router.push("/cliente-nuevo")} />
+          </View>
           {datos?.map((c, i) => {
             const e = estadoCliente[c.estado];
             const actual = c.id === sesion.tienda.id;
@@ -73,8 +76,9 @@ export default function Cartera() {
                     <FilaDato etiqueta="Saldo vencido" valor={dinero(c.vencido)} tono={c.vencido > 0 ? color.rojo : undefined} />
                     <FilaDato etiqueta="Último pedido" valor={c.ultimoPedido ? `${fechaCorta(c.ultimoPedido.fecha)} · ${dinero(c.ultimoPedido.total)}` : "Sin pedidos"} />
                   </View>
-                  <View style={{ flexDirection: "row", gap: esp.s, marginTop: 4 }}>
-                    <Boton titulo={c.enCarrito > 0 ? "Seguir pedido" : "Tomar pedido"} alTocar={() => ir(c, c.enCarrito > 0 ? "/carrito" : "/buscar")} chico style={{ flex: 1.2 }} />
+                  <Boton titulo={c.enCarrito > 0 ? "Seguir pedido" : "Tomar pedido"} alTocar={() => ir(c, c.enCarrito > 0 ? "/carrito" : "/buscar")} chico deshabilitado={c.estado === "pendiente"} style={{ marginTop: 4 }} />
+                  <View style={{ flexDirection: "row", gap: esp.s }}>
+                    <Boton titulo="Ver ficha" tipo="contorno" alTocar={() => router.push(`/cliente/${c.id}`)} chico style={{ flex: 1 }} />
                     <Boton titulo="Facturas" tipo="contorno" alTocar={() => ir(c, "/facturas")} chico style={{ flex: 1 }} />
                     <Boton titulo="Pedidos" tipo="contorno" alTocar={() => ir(c, "/pedidos")} chico style={{ flex: 1 }} />
                   </View>

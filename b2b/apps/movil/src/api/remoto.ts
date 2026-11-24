@@ -150,6 +150,12 @@ export const apiRemota: Api = {
   resumenVendedor: noEnContrato("El resumen del vendedor"),
   registrarVisita: noEnContrato("Las visitas del vendedor"),
   ponerDescuento: noEnContrato("El descuento del vendedor"),
+  fichaCliente: noEnContrato("La ficha del cliente"),
+  editarCliente: noEnContrato("La ficha del cliente"),
+  registrarCliente: noEnContrato("El alta de clientes por el vendedor"),
+  usuariosTienda: noEnContrato("Los usuarios de la tienda"),
+  agregarUsuario: noEnContrato("Los usuarios de la tienda"),
+  quitarUsuario: noEnContrato("Los usuarios de la tienda"),
   preguntarAsistente: async (texto) => {
     const i = intencion(texto);
     if (i.tipo === "debo" || i.tipo === "pedido" || i.tipo === "falta") return responder(i.tipo);

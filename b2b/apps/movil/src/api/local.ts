@@ -7,6 +7,7 @@ import type {
   Carrito,
   Categoria,
   ClienteCartera,
+  FichaCliente,
   Credito,
   Devolucion,
   Existencia,
@@ -24,6 +25,7 @@ import type {
   Sesion,
   Tienda,
   Usuario,
+  UsuarioTienda,
   Vehiculo,
   Vendedor,
 } from "./tipos";
@@ -94,6 +96,7 @@ interface DatosTienda {
   descuentoPct: number;
   pideSinVendedor: boolean;
   visitaHoy: string | null;
+  nota: string;
   frecuentes: { codigo: string; cada: string; cantidad: number }[];
 }
 
@@ -137,7 +140,7 @@ function pedidoSemilla(id: string, dias: number, h: number, m: number, estado: P
 function crearTienda(id: string): DatosTienda {
   const base: Record<string, { t: Tienda; limite: number; plazo: number }> = {
     rap: {
-      t: { id: "rap", nombre: "Repuestos Rap", razonSocial: "Repuestos Rap, SRL", rnc: "1-31-48207-5", ciudad: "Santiago", direccion: "Av. Estrella Sadhalá 112, Santiago", cliente: "C-00418", vendedor: { nombre: "Luis Almonte", telefono: "809-555-0177" }, estadoCuenta: "activa" },
+      t: { id: "rap", nombre: "Repuestos Rap", razonSocial: "Repuestos Rap, SRL", rnc: "1-31-48207-5", ciudad: "Santiago", direccion: "Av. Estrella Sadhalá 112, Santiago", cliente: "C-00418", vendedor: { nombre: "Luis Almonte", telefono: "809-555-0177" }, estadoCuenta: "activa", telefono: "809-555-0142", contacto: "Ramón Rodríguez" },
       limite: 350000,
       plazo: 30,
     },
@@ -158,7 +161,7 @@ function crearTienda(id: string): DatosTienda {
     },
   };
   const b = base[id] ?? base.rap;
-  const d: DatosTienda = { tienda: b.t, limite: b.limite, plazoDias: b.plazo, facturas: [], pedidos: [], pagos: [], devoluciones: [], notificaciones: [], carrito: new Map(), descuentoPct: 0, pideSinVendedor: id !== "santiago", visitaHoy: null, frecuentes: [] };
+  const d: DatosTienda = { tienda: b.t, limite: b.limite, plazoDias: b.plazo, facturas: [], pedidos: [], pagos: [], devoluciones: [], notificaciones: [], carrito: new Map(), descuentoPct: 0, pideSinVendedor: id !== "santiago", visitaHoy: null, nota: "", frecuentes: [] };
   const f = (numero: string, dias: number, monto: number, pedido: string | null, tipo: Factura["tipo"] = "factura"): Factura => ({
     numero,
     tipo,
@@ -223,6 +226,8 @@ const vendedores: Record<string, Vendedor & { meta: number; cartera: string[] }>
   "5": { codigo: "5", nombre: "Luis Almonte", ruta: "Santiago norte", comisionPct: 2.5, topeDescuento: 5, meta: 1500000, cartera: ["rap", "santiago", "nueva"] },
 };
 const DESCUENTO_MAXIMO = 15;
+const CARTERA_BASE: Record<string, string[]> = { "5": ["rap", "santiago", "nueva"] };
+const agregados = new Set<string>();
 
 const usuarios: Record<string, { clave: string; nombre: string; rol: Usuario["rol"]; tienda: string; vendedor?: string }> = {
   "vendedor@lcdc.demo": { clave: "Pista2026", nombre: "Luis Almonte", rol: "lcdc-vendedor", tienda: "rap", vendedor: "5" },
@@ -232,6 +237,8 @@ const usuarios: Record<string, { clave: string; nombre: string; rol: Usuario["ro
   "dueno@kyp.demo": { clave: "Pista2026", nombre: "Katherine Paulino", rol: "tienda-dueno", tienda: "kyp" },
   "nuevo@nortenos.demo": { clave: "Pista2026", nombre: "José Núñez", rol: "tienda-dueno", tienda: "nueva" },
 };
+
+const USUARIOS_BASE = { ...usuarios };
 
 const estado = {
   tiendas: new Map<string, DatosTienda>(),
@@ -253,6 +260,10 @@ export const demo = {
     estado.usuario = null;
     estado.vendedor = null;
     estado.sinConexion = false;
+    for (const u of Object.keys(usuarios)) delete usuarios[u];
+    Object.assign(usuarios, USUARIOS_BASE);
+    agregados.clear();
+    for (const [codigo, base] of Object.entries(CARTERA_BASE)) vendedores[codigo].cartera = [...base];
   },
   restaurar(usuario: Usuario, tiendaId: string) {
     estado.usuario = usuario;
@@ -302,6 +313,7 @@ function calcularCredito(d: DatosTienda): Credito {
     plazoDias: d.plazoDias,
     bloqueada: vencidas60 > 0,
     facturasVencidas: d.facturas.filter((f) => f.estado === "vencida" && f.saldo > 0).length,
+    vencido: redondear(d.facturas.filter((f) => f.estado === "vencida").reduce((a, f) => a + f.saldo, 0)),
   };
 }
 
@@ -353,29 +365,51 @@ function nuevoId(prefijo: string, n: number) {
   return `${prefijo}-${String(n).padStart(4, "0")}`;
 }
 
+function usuariosDe(id: string): UsuarioTienda[] {
+  return Object.entries(usuarios)
+    .filter(([, u]) => u.tienda === id && u.rol !== "lcdc-vendedor")
+    .map(([usuario, u]) => ({ usuario, nombre: u.nombre, rol: u.rol }));
+}
+
+function clienteDe(id: string): ClienteCartera {
+  const d = deCartera(id);
+  const cr = calcularCredito(d);
+  const ultimo = d.pedidos.find((p) => p.estado !== "rechazado");
+  return {
+    id,
+    nombre: d.tienda.nombre,
+    ciudad: d.tienda.ciudad,
+    direccion: d.tienda.direccion,
+    cliente: d.tienda.cliente,
+    estado: d.tienda.estadoCuenta === "pendiente" ? "pendiente" : cr.bloqueada ? "bloqueada" : "activa",
+    limite: cr.limite,
+    disponible: cr.disponible,
+    vencido: redondear(d.facturas.filter((f) => f.estado === "vencida").reduce((a, f) => a + f.saldo, 0)),
+    ultimoPedido: ultimo ? { id: ultimo.id, fecha: ultimo.recibido, total: ultimo.total } : null,
+    pideSinVendedor: d.pideSinVendedor,
+    visitaHoy: d.visitaHoy,
+    enCarrito: d.carrito.size,
+  };
+}
+
+function ficha(id: string): FichaCliente {
+  const d = deCartera(id);
+  return {
+    cliente: clienteDe(id),
+    tienda: d.tienda,
+    credito: calcularCredito(d),
+    usuarios: usuariosDe(id),
+    vencidas: d.facturas.filter((f) => f.estado === "vencida" && f.saldo > 0),
+    pedidos: d.pedidos.slice(0, 5),
+    frecuentes: d.frecuentes.map((f) => ({ pieza: resumen(porCodigo.get(f.codigo)!), cada: f.cada, cantidad: f.cantidad })),
+    nota: d.nota,
+  };
+}
+
 function listarCartera(): ClienteCartera[] {
   const v = vendedorActual();
   if (!v) throw new ErrorApi("sin_permiso", "Solo para vendedores");
-  return v.cartera.map((id) => {
-    const d = deCartera(id);
-    const cr = calcularCredito(d);
-    const ultimo = d.pedidos.find((p) => p.estado !== "rechazado");
-    return {
-      id,
-      nombre: d.tienda.nombre,
-      ciudad: d.tienda.ciudad,
-      direccion: d.tienda.direccion,
-      cliente: d.tienda.cliente,
-      estado: d.tienda.estadoCuenta === "pendiente" ? "pendiente" : cr.bloqueada ? "bloqueada" : "activa",
-      limite: cr.limite,
-      disponible: cr.disponible,
-      vencido: redondear(d.facturas.filter((f) => f.estado === "vencida").reduce((a, f) => a + f.saldo, 0)),
-      ultimoPedido: ultimo ? { id: ultimo.id, fecha: ultimo.recibido, total: ultimo.total } : null,
-      pideSinVendedor: d.pideSinVendedor,
-      visitaHoy: d.visitaHoy,
-      enCarrito: d.carrito.size,
-    };
-  });
+  return v.cartera.map(clienteDe);
 }
 
 const vacio: RespuestaAsistente = { texto: "", piezas: [], filas: [], accion: null };
@@ -577,6 +611,11 @@ export const apiLocal: Api = {
         descuentoPorAprobar: !!c.pasaTopeDescuento,
         tomadoPor: v ? v.nombre : null,
       };
+      if (d.limite === 0) {
+        const numero = "B01000" + (18990 + d.facturas.length + estado.consecutivo - 10874);
+        d.facturas.unshift({ numero, tipo: "factura", fecha: ahora, vence: ahora, monto: c.total, saldo: c.total, estado: "pendiente", pedido: id });
+        p.factura = numero;
+      }
       d.pedidos.unshift(p);
       d.carrito.clear();
       d.descuentoPct = 0;
@@ -633,6 +672,14 @@ export const apiLocal: Api = {
             f.saldo = 0;
             f.estado = "pagada";
           }
+          if (d.limite === 0)
+            for (const f of elegidas) {
+              const ped = d.pedidos.find((x) => x.id === f.pedido && x.estado === "recibido");
+              if (ped) {
+                ped.estado = "aprobado";
+                ped.historial.push({ estado: "aprobado", fecha: new Date().toISOString() });
+              }
+            }
           d.notificaciones.unshift({ id: "n" + Date.now(), tipo: "pago", titulo: "Pago aprobado", texto: `RD$ ${monto.toLocaleString("en-US")} aplicado a ${elegidas.length} factura${elegidas.length > 1 ? "s" : ""}`, fecha: pago.fecha, leida: false, destino: "/facturas" });
         }
       }
@@ -721,6 +768,74 @@ export const apiLocal: Api = {
       d.descuentoPct = Math.max(0, Math.min(DESCUENTO_MAXIMO, Math.round(pct)));
       return calcularCarrito(d);
     }, 80),
+
+  fichaCliente: (tiendaId) => red(() => ficha(tiendaId), 200),
+
+  editarCliente: (tiendaId, datos) =>
+    red(() => {
+      const d = deCartera(tiendaId);
+      const telefono = datos.telefono.trim();
+      if (telefono && telefono.replace(/\D/g, "").length !== 10) throw new ErrorApi("invalido", "El teléfono lleva 10 dígitos");
+      d.tienda = { ...d.tienda, telefono, contacto: datos.contacto.trim() };
+      d.nota = datos.nota.trim();
+      return ficha(tiendaId);
+    }, 250),
+
+  registrarCliente: (datos) =>
+    red(() => {
+      const v = vendedorActual();
+      if (!v) throw new ErrorApi("sin_permiso", "Solo un vendedor puede registrar clientes");
+      const rnc = datos.rnc.replace(/\D/g, "");
+      if (rnc.length !== 9 && rnc.length !== 11) throw new ErrorApi("invalido", "El RNC tiene 9 dígitos y la cédula 11");
+      if (datos.nombre.trim().length < 3) throw new ErrorApi("invalido", "Escribe el nombre de la tienda");
+      if (datos.telefono.replace(/\D/g, "").length !== 10) throw new ErrorApi("invalido", "El teléfono lleva 10 dígitos");
+      const existe = [...estado.tiendas.values()].some((x) => x.tienda.rnc.replace(/\D/g, "") === rnc);
+      if (existe) throw new ErrorApi("invalido", "Ya hay un cliente con ese RNC");
+      const id = "c-" + rnc;
+      const d = crearTienda("nueva");
+      d.tienda = {
+        id,
+        nombre: datos.nombre.trim(),
+        razonSocial: datos.nombre.trim(),
+        rnc: rnc.length === 9 ? rnc.replace(/^(\d)(\d{2})(\d{5})(\d)$/, "$1-$2-$3-$4") : rnc,
+        ciudad: datos.ciudad.trim(),
+        direccion: datos.direccion.trim(),
+        cliente: "Por asignar",
+        vendedor: { nombre: v.nombre, telefono: "809-555-0177" },
+        estadoCuenta: "pendiente",
+        telefono: datos.telefono.trim(),
+        contacto: datos.contacto.trim(),
+      };
+      d.nota = "Registrado por el vendedor. Pendiente de que crédito lo apruebe.";
+      estado.tiendas.set(id, d);
+      v.cartera.push(id);
+      return clienteDe(id);
+    }, 500),
+
+  usuariosTienda: () => red(() => usuariosDe(tienda().tienda.id), 150),
+
+  agregarUsuario: (datos) =>
+    red(() => {
+      if (estado.usuario?.rol !== "tienda-dueno") throw new ErrorApi("sin_permiso", "Solo el dueño de la tienda agrega usuarios");
+      const correo = datos.usuario.trim().toLowerCase();
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(correo)) throw new ErrorApi("invalido", "Escribe un correo válido");
+      if (datos.nombre.trim().length < 3) throw new ErrorApi("invalido", "Escribe el nombre completo");
+      if (usuarios[correo]) throw new ErrorApi("invalido", "Ese correo ya tiene acceso");
+      usuarios[correo] = { clave: "Pista2026", nombre: datos.nombre.trim(), rol: datos.rol, tienda: tienda().tienda.id };
+      agregados.add(correo);
+      return usuariosDe(tienda().tienda.id);
+    }, 300),
+
+  quitarUsuario: (usuario) =>
+    red(() => {
+      if (estado.usuario?.rol !== "tienda-dueno") throw new ErrorApi("sin_permiso", "Solo el dueño de la tienda quita usuarios");
+      if (usuario === estado.usuario.usuario) throw new ErrorApi("invalido", "No puedes quitarte a ti mismo");
+      const u = usuarios[usuario];
+      if (!u || u.tienda !== tienda().tienda.id) throw new ErrorApi("no_existe", "Ese usuario no es de tu tienda");
+      delete usuarios[usuario];
+      agregados.delete(usuario);
+      return usuariosDe(tienda().tienda.id);
+    }, 250),
 
   responderAsistente: (id) => red(() => responder(id), 500),
 

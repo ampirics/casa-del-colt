@@ -183,10 +183,21 @@ export function Pantalla({ encabezado, children, pie, sinAsistente, sinFranjaCli
 }
 
 export function ResumenCredito({ credito, pasa }: { credito: Credito; pasa?: number }) {
+  const vencido = credito.vencido ?? 0;
   if (credito.limite <= 0)
     return (
       <View style={e.credito}>
-        <Texto v="fuerte">Sin crédito</Texto>
+        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-end", gap: esp.s }}>
+          <View>
+            <Texto v="etiqueta" tono={credito.usado > 0 ? color.rojo : color.gris4}>
+              Debes
+            </Texto>
+            <Texto v="numeroGrande" tono={credito.usado > 0 ? color.rojo : color.tinta}>
+              {dinero(credito.usado)}
+            </Texto>
+          </View>
+          <Texto v="fuerte">Tienda de contado</Texto>
+        </View>
         <Texto v="chico" tono={color.gris4}>
           Pagas cada pedido con tarjeta o transferencia antes del despacho.
         </Texto>
@@ -194,35 +205,50 @@ export function ResumenCredito({ credito, pasa }: { credito: Credito; pasa?: num
     );
   const pct = Math.min(100, Math.round((credito.usado / credito.limite) * 100));
   return (
-    <View style={e.credito} accessibilityLabel={`Crédito disponible ${dinero(credito.disponible)} de ${dinero(credito.limite)}`}>
-      <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
-        <Texto v="fuerte">Crédito disponible</Texto>
-        <Texto v="chico" tono={color.gris4}>
-          Plazo {credito.plazoDias} días
-        </Texto>
-      </View>
-      <View style={{ flexDirection: "row", alignItems: "flex-end", gap: esp.s, flexWrap: "wrap" }}>
-        <Texto v="numeroGrande">{dinero(credito.disponible)}</Texto>
-        <Texto v="chico" tono={color.gris4} style={{ fontFamily: fuente.numeroRegular, paddingBottom: 5 }}>
-          de {dinero(credito.limite)}
-        </Texto>
+    <View style={e.credito} accessibilityLabel={`Debes ${dinero(credito.usado)}. Crédito disponible ${dinero(credito.disponible)} de ${dinero(credito.limite)}`}>
+      <View style={{ flexDirection: "row", gap: esp.m }}>
+        <View style={{ flex: 1 }}>
+          <Texto v="etiqueta" tono={credito.usado > 0 ? color.rojo : color.gris4}>
+            Debes
+          </Texto>
+          <Texto v="numeroGrande" tono={credito.usado > 0 ? color.rojo : color.tinta} style={{ fontSize: 23, lineHeight: 28 }}>
+            {dinero(Math.round(credito.usado))}
+          </Texto>
+        </View>
+        <View style={{ width: 1, backgroundColor: color.gris2 }} />
+        <View style={{ flex: 1 }}>
+          <Texto v="etiqueta" tono={color.gris4}>
+            Disponible
+          </Texto>
+          <Texto v="numeroGrande" style={{ fontSize: 23, lineHeight: 28 }}>
+            {dinero(Math.round(credito.disponible))}
+          </Texto>
+        </View>
       </View>
       <View style={e.barraCredito}>
-        <Barra fraccion={pct / 100} tono={color.tinta} />
+        <Barra fraccion={pct / 100} tono={color.rojo} />
       </View>
       <View style={{ flexDirection: "row", justifyContent: "space-between", gap: esp.s, flexWrap: "wrap" }}>
         <Texto v="chico" tono={color.gris4} style={{ fontFamily: fuente.numeroRegular }}>
-          Usado {dinero(credito.usado)} · {pct}%
+          Límite {dinero(credito.limite)} · usado {pct} % · plazo {credito.plazoDias} días
         </Texto>
-        {pasa && pasa > 0 ? (
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-            <View style={{ width: 8, height: 8, backgroundColor: color.rojo }} />
-            <Texto v="mini" tono={color.rojo} style={{ fontFamily: fuente.semi }}>
-              Tu carrito pasa el disponible
-            </Texto>
-          </View>
-        ) : null}
       </View>
+      {vencido > 0 ? (
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+          <View style={{ width: 8, height: 8, backgroundColor: color.rojo }} />
+          <Texto v="chico" tono={color.rojo} style={{ fontFamily: fuente.semi }}>
+            De lo que debes, {dinero(vencido)} está vencido
+          </Texto>
+        </View>
+      ) : null}
+      {pasa && pasa > 0 ? (
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+          <View style={{ width: 8, height: 8, backgroundColor: color.rojo }} />
+          <Texto v="mini" tono={color.rojo} style={{ fontFamily: fuente.semi }}>
+            Tu carrito pasa el disponible
+          </Texto>
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -274,11 +300,11 @@ export function ControlAgregar({ pieza, compacto }: { pieza: PiezaResumen; compa
 }
 
 export function Precio({ valor, tam = 16 }: { valor: number; tam?: number }) {
-  const { verPrecios } = usePermisos();
+  const { verPrecios, preciosOcultos } = usePermisos();
   if (!verPrecios)
     return (
       <Texto v="mini" tono={color.gris3}>
-        Precio al aprobar tu cuenta
+        {preciosOcultos ? "Precio al facturar" : "Precio al aprobar tu cuenta"}
       </Texto>
     );
   return (
