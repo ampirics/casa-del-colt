@@ -41,6 +41,10 @@ export default function SelectorCuenta() {
             <Punto tipo="ok" />
             Demo local · SAP B1 9.3 simulado · datos del 20 nov 2026
           </div>
+          <Link href="/guion" className="inline-flex items-center gap-2 rounded-md bg-rojo-fuerte px-4 py-2.5 text-sm font-bold italic text-white hover:bg-rojo-oscuro">
+            Guion de la presentación
+            <ArrowRight className="h-4 w-4" aria-hidden />
+          </Link>
         </div>
 
         <h1 className="titular entrar mt-16 max-w-[900px] text-[40px] leading-[1.02] md:mt-24 md:text-[64px]">¿Con qué cuenta entras a la demo?</h1>

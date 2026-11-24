@@ -1,6 +1,6 @@
 import { router } from "expo-router";
 import { Linking, Switch, View } from "react-native";
-import { fuenteDeDatos } from "@/api";
+import { demo, fuenteDeDatos } from "@/api";
 import { Encabezado, Pantalla } from "@/componentes/armazon";
 import { Boton, FilaDato, Icono, Tarjeta, Texto } from "@/componentes/base";
 import { useAviso, useModoDemo, usePermisos, useSesion } from "@/estado/almacenes";
@@ -23,6 +23,11 @@ export default function PerfilDeLaTienda() {
   const usuarios = usuariosPorTienda[t.id] ?? [{ nombre: sesion.usuario.nombre, detalle: "Dueño · puede pagar y aprobar" }];
   const tel = t.vendedor.telefono.replace(/\D/g, "");
   const abrir = (url: string) => Linking.openURL(url).catch(() => aviso.mostrar(`${t.vendedor.nombre}: ${t.vendedor.telefono}`));
+
+  const reiniciar = async () => {
+    await salir();
+    demo.reiniciar();
+  };
 
   return (
     <Pantalla encabezado={<Encabezado titulo="Perfil de la tienda" atras={() => router.navigate("/cuenta")} />}>
@@ -96,6 +101,7 @@ export default function PerfilDeLaTienda() {
               </View>
               <Switch value={sinConexion} onValueChange={poner} trackColor={{ true: color.rojo, false: color.gris3 }} accessibilityLabel="Simular sin conexión" />
             </View>
+            <Boton titulo="Reiniciar datos de la demo" tipo="contorno" chico alTocar={reiniciar} />
           </Tarjeta>
         ) : null}
 
