@@ -50,6 +50,7 @@ export type Accion =
   | { tipo: "pago/rechazar"; id: string; motivo: string }
   | { tipo: "reglas/guardar"; cambios: Record<string, { valor: string; dias: number | null }> }
   | { tipo: "transferencias"; config: ConfigTransferencias }
+  | { tipo: "mapa/clave"; quitada: boolean }
   | { tipo: "usuario/invitar"; usuario: UsuarioBO }
   | { tipo: "usuario/editar"; id: string; cambios: Partial<UsuarioBO> }
   | { tipo: "api/pedidos"; pedidos: PedidoBO[] }
@@ -413,6 +414,15 @@ function reductor(anterior: EstadoDemo, accion: Accion): EstadoDemo {
         ...estado,
         transferencias: accion.config,
         auditoria: [{ id: `a-${estado.secuencia}-cuenta`, fecha: estado.ahora, usuario: quien, texto: "Actualizó la cuenta para transferencias" }, ...estado.auditoria],
+      };
+
+    case "mapa/clave":
+      return {
+        ...estado,
+        auditoria: [
+          { id: `a-${estado.auditoria.length}-mapa`, fecha: estado.ahora, usuario: quien, texto: accion.quitada ? "Quitó la API key del mapa" : "Cambió la API key del mapa" },
+          ...estado.auditoria,
+        ],
       };
 
     case "usuario/invitar":

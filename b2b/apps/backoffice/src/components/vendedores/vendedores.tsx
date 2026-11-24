@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Encabezado } from "@/components/shell/encabezado";
 import { Boton } from "@/components/ui/boton";
 import { Segmentado } from "@/components/ui/controles";
@@ -18,6 +18,11 @@ export function Vendedores() {
   const { estado } = useDemo();
   const [vista, setVista] = useState<Vista>("lista");
   const [elegido, setElegido] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("vista") === "mapa") setVista("mapa");
+  }, []);
+
   const filas = resumenVendedores(estado);
   const ventas = filas.reduce((s, f) => s + f.ventas, 0);
   const porAprobar = filas.reduce((s, f) => s + f.porAprobar, 0);

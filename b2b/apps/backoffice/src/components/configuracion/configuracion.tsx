@@ -11,13 +11,14 @@ import { Dialogo } from "@/components/ui/dialogo";
 import { Campo, ContenidoPestana, Etiqueta, Interruptor, Pestanas, Segmentado } from "@/components/ui/controles";
 import { Tarjeta } from "@/components/ui/datos";
 import { Punto } from "@/components/ui/insignia";
+import { ApiKeyMapa } from "./api-key-mapa";
 import { useDemo } from "@/datos/demo";
 import type { ConfigTransferencias, ReglaBO } from "@/lib/mayoreo";
 import { cuando, rd } from "@/lib/formato";
 import { cn, esperar, minusculaInicial } from "@/lib/utils";
 import { EASE_PISTA } from "@/lib/movimiento";
 
-type Pestana = "venta" | "pagos" | "canales" | "piloto";
+type Pestana = "venta" | "pagos" | "canales" | "piloto" | "mapa";
 type Borrador = Record<string, { valor: string; dias: number | null }>;
 
 function FilaRegla({ regla, borrador, alCambiar }: { regla: ReglaBO; borrador: Borrador; alCambiar: (clave: string, valor: string, dias: number | null) => void }) {
@@ -143,7 +144,7 @@ export function Configuracion() {
 
   useEffect(() => {
     const p = new URLSearchParams(window.location.search).get("pestana");
-    if (p === "pagos" || p === "canales" || p === "piloto") setPestana(p);
+    if (p === "pagos" || p === "canales" || p === "piloto" || p === "mapa") setPestana(p);
   }, []);
 
   const cambios = useMemo(
@@ -175,7 +176,7 @@ export function Configuracion() {
   return (
     <>
       <Encabezado
-        titulo={pestana === "pagos" ? "Configuración · Pagos" : "Configuración · reglas del Mayoreo"}
+        titulo={pestana === "pagos" ? "Configuración · Pagos" : pestana === "mapa" ? "Configuración · Mapa" : "Configuración · reglas del Mayoreo"}
         subtitulo="Cada regla muestra su valor por defecto. Los cambios quedan en el registro de auditoría."
         acciones={
           <Boton variante="primario" disabled={!cambios.length} onClick={() => setConfirmar(true)}>
@@ -218,6 +219,7 @@ export function Configuracion() {
           { valor: "pagos", texto: "Pagos" },
           { valor: "canales", texto: "Canales" },
           { valor: "piloto", texto: "Piloto" },
+          { valor: "mapa", texto: "Mapa" },
         ]}
       >
         <div className="pt-6">
@@ -295,6 +297,10 @@ export function Configuracion() {
                 ))}
               </ul>
             </Tarjeta>
+          </ContenidoPestana>
+
+          <ContenidoPestana value="mapa" className="entrar max-w-[760px]">
+            <ApiKeyMapa />
           </ContenidoPestana>
         </div>
       </Pestanas>

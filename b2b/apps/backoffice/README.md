@@ -40,11 +40,21 @@ Verificación: `npm run tipos` y `npm run build`.
 | `/demanda` | BO-10 Demanda no atendida |
 | `/reportes` | BO-11 Reportes |
 | `/pagos` | BO-22 Pagos por validar |
-| `/configuracion` | BO-12 Reglas y BO-21 Pagos (pestañas) |
+| `/configuracion` | BO-12 Reglas, BO-21 Pagos y Mapa (pestañas) |
 | `/usuarios` | BO-13 Usuarios y roles |
 | `/bitacora` | BO-14 Bitácora de integración SAP |
 
 Sin pantallas anidadas: el detalle de un pedido (BO-03) y la ficha de un cliente (BO-07) son paneles laterales que se abren sobre cualquier pantalla y se enlazan por URL (`/pedidos?pedido=P-26-10874`, `/clientes?cliente=rap`). En el panel del pedido, `J` y `K` pasan al siguiente o al anterior de la lista visible. Las confirmaciones (rechazar, aprobar parcial, corregir un error de SAP, invitar usuario, guardar reglas) son diálogos. El asistente (BO-20) es un panel con preguntas predefinidas, sin IA.
+
+## Mapa de vendedores
+
+«Dónde están» (`/vendedores?vista=mapa`) usa MapLibre GL JS. La base se escoge sola, en este orden:
+
+1. MapTiler, si hay una API key en Configuración > Mapa. Se prueba contra MapTiler antes de guardarla y queda solo en ese navegador; no va en el repositorio ni en `.env`. Como viaja en cada pedido al mapa, hay que limitarla al dominio en la cuenta de MapTiler.
+2. OpenFreeMap, que no pide clave.
+3. El contorno guardado en `src/lib/mapa.ts`, sin internet.
+
+`scripts/sincronizar.mjs` copia el worker de MapLibre a `public/mapa` (no se sube). Los rombos y las etiquetas son HTML sobre el mapa; la etiqueta que no cabe aparece al señalar su rombo o su fila en la lista.
 
 ## Cuentas y roles
 
