@@ -33,7 +33,7 @@ Verificación: `npm run tipos` y `npm run build`.
 | `/pedidos` | BO-02 Bandeja de pedidos (con estados de BO-02b) |
 | `/credito` | BO-04 Aprobaciones de crédito |
 | `/clientes` | BO-05 Clientes |
-| `/vendedores` | Vendedores: cartera, metas, tope de descuento y mapa «Dónde están» |
+| `/vendedores` | Vendedores: alta, edición (comisión, meta, tope), baja y reactivación, cartera de clientes y mapa «Dónde están» |
 | `/solicitudes` | BO-06 Solicitudes de registro |
 | `/catalogo` | BO-08 Catálogo (SAP), solo lectura |
 | `/devoluciones` | BO-09 Devoluciones |
@@ -64,13 +64,14 @@ Cada cuenta de `datos/cuentas.json` ve solo sus módulos. Se cambia desde la tar
 
 - Reales: códigos, nombres, marcas, referencias, precios y fotos del catálogo; las 4 tiendas del piloto con su límite y saldo (`datos/tiendas.json`); las cuentas.
 - Generados con semilla fija (siempre iguales): existencias por almacén, pedidos de las últimas semanas, facturas abiertas, pagos, devoluciones, usuarios, bitácora y demanda no atendida. No se presentan como datos reales del Colt.
+- «Se pide junto con» del catálogo se calcula del historial de pedidos (`src/lib/relacionados.ts`): B se relaciona con A si sale en al menos el umbral (50 % por defecto, regla «Productos relacionados») de los pedidos que traen A, con 2 pedidos en común o más. Para que haya casos, los pedidos generados incluyen juegos de piezas reales del catálogo que se compran juntas (`JUEGOS` en `src/datos/semilla.ts`).
 - La historia: Rap pidió anoche a las 11:42 p.m. y pasa su límite (104 %); KyP no tiene crédito y paga antes del despacho; Santiago está bloqueada por facturas de más de 60 días; SAP está lento con un pedido en la cola y otro con un artículo inactivo.
 
 ## Diferencias con el diseño
 
 - Nada flota sobre el contenido (regla del README). El botón del asistente vive en el pie del menú en escritorio y en la barra superior en tablet y celular. Los avisos, la barra de selección de la bandeja y la de cambios sin guardar de Configuración son franjas fijas arriba de la columna (o del panel abierto), no islas flotantes.
-- CRM, Inventario y Contabilidad ocupan una sola línea bajo el selector de módulo para que los 13 módulos quepan sin desplazar el menú a 900 px de alto.
-- KyP aparece sin crédito, como dice `datos/tiendas.json`, y no con el límite de RD$ 300,000 del diseño.
+- El menú muestra un rótulo fijo «Mayoreo» en vez del selector de módulo: no se anuncian módulos que todavía no existen.
+- KyP aparece de contado («Contado · paga antes del despacho»), como dice `datos/tiendas.json`, y no con el límite de RD$ 300,000 del diseño.
 - Números con el formato del contrato: pedidos `P-26-10874`, devoluciones `D-00112`, pagos `PG-00094`.
 - El catálogo no trae listas de precios: todas las listas muestran el precio del catálogo con una nota.
 

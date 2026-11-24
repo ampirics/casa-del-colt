@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
 import { toast } from "@/lib/avisos";
@@ -14,14 +14,16 @@ import { Punto } from "@/components/ui/insignia";
 import { ApiKeyMapa } from "./api-key-mapa";
 import { useDemo } from "@/datos/demo";
 import type { ConfigTransferencias, ReglaBO } from "@/lib/mayoreo";
-import { cuando, rd } from "@/lib/formato";
+import { cifra, cuando, rd } from "@/lib/formato";
+import { calcularRelacionados, relacionadosActivos, umbralRelacionados } from "@/lib/relacionados";
 import { cn, esperar, minusculaInicial } from "@/lib/utils";
 import { EASE_PISTA } from "@/lib/movimiento";
 
 type Pestana = "venta" | "pagos" | "canales" | "piloto" | "mapa";
 type Borrador = Record<string, { valor: string; dias: number | null }>;
 
-function FilaRegla({ regla, borrador, alCambiar }: { regla: ReglaBO; borrador: Borrador; alCambiar: (clave: string, valor: string, dias: number | null) => void }) {
+function FilaRegla({ regla, borrador, alCambiar, extra }: { regla: ReglaBO; borrador: Borrador; alCambiar: (clave: string, valor: string, dias: number | null) => void; extra?: ReactNode }) {
+  const n = regla.numero;
   const actual = borrador[regla.clave] ?? { valor: regla.valor, dias: regla.dias };
   const cambiada = actual.valor !== regla.valor || actual.dias !== regla.dias;
   const esInterruptor = regla.opciones.length === 2 && regla.opciones.includes("on");
@@ -47,21 +49,34 @@ function FilaRegla({ regla, borrador, alCambiar }: { regla: ReglaBO; borrador: B
         <p className="mt-1 text-base text-texto-2">{regla.descripcion}</p>
         <p className="mt-1 text-xs text-texto-3">
           Por defecto: {minusculaInicial(regla.etiquetas[regla.por_defecto] ?? "")}
-          {regla.clave === "bloqueo_por_atraso" && " · 60 días"}
+          {n && ` · ${n.por_defecto} ${n.unidad}`}
         </p>
-        {regla.clave === "bloqueo_por_atraso" && actual.valor === "on" && (
+        {regla.ayudas && (
+          <dl className="mt-3 space-y-1.5 text-sm">
+            {regla.opciones.map((o) => (
+              <div key={o} className={cn("flex flex-wrap gap-x-1.5", actual.valor === o ? "text-tinta" : "text-texto-2")}>
+                <dt className="font-bold">{regla.etiquetas[o]}:</dt>
+                <dd>{minusculaInicial(regla.ayudas?.[o] ?? "")}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
+        {n && actual.valor === "on" && (
           <label className="mt-3 inline-flex items-center gap-2 text-sm text-texto-2">
-            Días
+            {n.etiqueta}
             <input
               type="number"
-              min={30}
-              max={120}
-              value={actual.dias ?? 60}
-              onChange={(e) => alCambiar(regla.clave, actual.valor, Number(e.target.value) || 60)}
+              min={n.minimo}
+              max={n.maximo}
+              value={actual.dias ?? n.por_defecto}
+              onChange={(e) => alCambiar(regla.clave, actual.valor, Math.min(n.maximo, Math.max(0, Math.round(Number(e.target.value)))) || n.por_defecto)}
+              onBlur={() => (actual.dias ?? n.por_defecto) < n.minimo && alCambiar(regla.clave, actual.valor, n.minimo)}
               className="cifra h-10 w-20 rounded-md border-2 border-tinta bg-white px-2 text-center text-base font-bold focus:outline-none"
             />
+            {n.unidad === "%" && "%"}
           </label>
         )}
+        {extra}
       </div>
       {esInterruptor ? (
         <Interruptor etiqueta={regla.nombre} activo={actual.valor === "on"} alCambiar={(v) => alCambiar(regla.clave, v ? "on" : "off", actual.dias)} />
@@ -77,16 +92,62 @@ function FilaRegla({ regla, borrador, alCambiar }: { regla: ReglaBO; borrador: B
   );
 }
 
-function Grupo({ titulo, reglas, borrador, alCambiar, className }: { titulo?: string; reglas: ReglaBO[]; borrador: Borrador; alCambiar: (c: string, v: string, d: number | null) => void; className?: string }) {
+function Grupo({ titulo, reglas, borrador, alCambiar, className, extras }: { titulo?: string; reglas: ReglaBO[]; borrador: Borrador; alCambiar: (c: string, v: string, d: number | null) => void; className?: string; extras?: Record<string, ReactNode> }) {
   return (
     <Tarjeta className={cn("px-5 md:px-6", className)}>
       {titulo && <h2 className="titular pt-5 text-xl">{titulo}</h2>}
       <div className="divide-y divide-linea-suave">
         {reglas.map((r) => (
-          <FilaRegla key={r.clave} regla={r} borrador={borrador} alCambiar={alCambiar} />
+          <FilaRegla key={r.clave} regla={r} borrador={borrador} alCambiar={alCambiar} extra={extras?.[r.clave]} />
         ))}
       </div>
     </Tarjeta>
+  );
+}
+
+function Relacionados() {
+  const { estado, enviar } = useDemo();
+  const [calculando, setCalculando] = useState(false);
+  const r = estado.relacionados;
+  const umbral = umbralRelacionados(estado.reglas);
+  const activa = relacionadosActivos(estado.reglas);
+  const anterior = useRef(r);
+  const pendiente = activa && umbral !== r.umbral;
+
+  return (
+    <div className="mt-4 rounded-md border border-linea bg-lienzo px-4 py-3.5">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
+        <div className="min-w-0">
+          <div className="font-bold">
+            <span className="cifra">{cifra(r.total)}</span> relaciones en <span className="cifra">{cifra(r.piezas)}</span> piezas
+          </div>
+          <div className="text-sm text-texto-2">
+            Último cálculo: {minusculaInicial(cuando(r.calculado, estado.ahora))} · umbral de {r.umbral} % · {cifra(r.pedidos)} pedidos
+          </div>
+        </div>
+        <Boton
+          variante="primario"
+          tamano="sm"
+          cargando={calculando}
+          onClick={async () => {
+            setCalculando(true);
+            anterior.current = r;
+            await esperar(700);
+            enviar({ tipo: "relacionados/recalcular" });
+            setCalculando(false);
+            const nuevo = calcularRelacionados(estado.pedidos, umbral, estado.ahora);
+            const diferencia = nuevo.total - anterior.current.total;
+            toast(`${cifra(nuevo.total)} relaciones en ${cifra(nuevo.piezas)} piezas`, {
+              description: `Con umbral de ${umbral} % sobre ${cifra(nuevo.pedidos)} pedidos${diferencia ? ` · ${diferencia > 0 ? "+" : "−"}${Math.abs(diferencia)} contra el cálculo anterior` : " · igual que el cálculo anterior"}.`,
+            });
+          }}
+        >
+          Recalcular ahora
+        </Boton>
+      </div>
+      {pendiente && <p className="mt-2.5 text-sm font-semibold text-rojo-oscuro">El umbral guardado es {umbral} % y el cálculo se hizo con {r.umbral} %. Recalcula para aplicarlo.</p>}
+      {!activa && <p className="mt-2.5 text-sm text-texto-2">Con la regla desactivada, «Se pide junto con» no se muestra en el catálogo.</p>}
+    </div>
   );
 }
 
@@ -224,8 +285,8 @@ export function Configuracion() {
       >
         <div className="pt-6">
           <ContenidoPestana value="venta" className="entrar grid items-start gap-6 xl:grid-cols-2">
-            <Grupo reglas={de("venta").slice(0, 5)} borrador={borrador} alCambiar={alCambiar} />
-            <Grupo reglas={de("venta").slice(5)} borrador={borrador} alCambiar={alCambiar} />
+            <Grupo reglas={de("venta").slice(0, 6)} borrador={borrador} alCambiar={alCambiar} />
+            <Grupo reglas={de("venta").slice(6)} borrador={borrador} alCambiar={alCambiar} extras={{ productos_relacionados: <Relacionados /> }} />
           </ContenidoPestana>
 
           <ContenidoPestana value="pagos" className="entrar grid items-start gap-6 xl:grid-cols-[minmax(0,1.5fr)_minmax(320px,1fr)]">
@@ -349,8 +410,8 @@ export function Configuracion() {
               <div className="font-bold">{c.regla.nombre}</div>
               <div className="mt-0.5 text-sm text-texto-2">
                 {c.regla.etiquetas[c.regla.valor]}
-                {c.regla.dias ? ` (${c.regla.dias} días)` : ""} → <strong className="text-tinta">{c.regla.etiquetas[c.valor]}</strong>
-                {c.dias && c.valor === "on" ? ` (${c.dias} días)` : ""}
+                {c.regla.dias ? ` (${c.regla.dias} ${c.regla.numero?.unidad ?? "días"})` : ""} → <strong className="text-tinta">{c.regla.etiquetas[c.valor]}</strong>
+                {c.dias && c.valor === "on" ? ` (${c.dias} ${c.regla.numero?.unidad ?? "días"})` : ""}
               </div>
             </li>
           ))}

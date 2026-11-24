@@ -7,6 +7,7 @@ import type {
   Cliente,
   ConfigTransferencias,
   Cuenta,
+  DatosVendedor,
   EstadoSAP,
   EventoSAP,
   PedidoBO,
@@ -16,6 +17,7 @@ import type {
 } from "@/lib/mayoreo";
 import { cifra, diasEntre, fechaAIso, inicioDelDia, mismoMes, sumarMinutos, horaLocal } from "@/lib/formato";
 import { api, FUENTE } from "@/lib/api";
+import { calcularRelacionados, umbralRelacionados } from "@/lib/relacionados";
 
 export interface Auditoria {
   id: string;
@@ -38,7 +40,13 @@ export type Accion =
   | { tipo: "pedido/corregir"; id: string; quitar: string }
   | { tipo: "pedido/reintentar"; id: string }
   | { tipo: "pedido/descuento"; id: string; decision: "aprobar" | "rechazar" }
-  | { tipo: "vendedor/cambiar"; codigo: string; cambios: Partial<Pick<Vendedor, "meta_mes" | "tope_descuento_pct">> }
+  | { tipo: "vendedor/cambiar"; codigo: string; cambios: Partial<DatosVendedor> }
+  | { tipo: "vendedor/nuevo"; datos: DatosVendedor }
+  | { tipo: "vendedor/baja"; codigo: string; pasar_a: string }
+  | { tipo: "vendedor/reactivar"; codigo: string }
+  | { tipo: "cartera/mover"; cliente: string; vendedor: string }
+  | { tipo: "relacionados/recalcular" }
+  | { tipo: "demanda/proponer"; id: string }
   | { tipo: "sap/estado"; estado: EstadoSAP }
   | { tipo: "cola/procesar" }
   | { tipo: "cliente/cambiar"; id: string; cambios: Partial<Cliente> }
@@ -83,6 +91,27 @@ export function bloqueadaPorAtraso(cliente: Cliente, reglas: ReglaBO[], ahora: s
   const dias = diasRegla(reglas);
   if (dias === null || !cliente.bloqueo_automatico) return false;
   return cliente.facturas.some((f) => f.saldo > 0 && diasEntre(fechaAIso(f.fecha), ahora) > dias);
+}
+
+export function normalizarPago(cliente: Cliente): Cliente {
+  if (cliente.pago === "contado") return { ...cliente, limite: 0, plazo_dias: 0 };
+  return { ...cliente };
+}
+
+export function esContado(cliente: Cliente) {
+  return cliente.pago === "contado";
+}
+
+export const TEXTO_CONTADO = "Contado · paga antes del despacho";
+
+export function vePrecios(cliente: Cliente, reglas: ReglaBO[]) {
+  if (cliente.precios === "ver") return true;
+  if (cliente.precios === "ocultar") return false;
+  return reglas.find((r) => r.clave === "precios_visibles")?.valor !== "ocultos";
+}
+
+export function vendedoresActivos(estado: Pick<EstadoDemo, "vendedores">) {
+  return estado.vendedores.filter((v) => v.activo).map((v) => v.nombre);
 }
 
 function evento(estado: EstadoDemo, datos: Omit<EventoSAP, "id" | "fecha" | "maximo">): EventoSAP {
@@ -236,16 +265,96 @@ function reductor(anterior: EstadoDemo, accion: Accion): EstadoDemo {
     case "vendedor/cambiar": {
       const actual = estado.vendedores.find((v) => v.codigo === accion.codigo);
       if (!actual) return estado;
+      const nuevo: Vendedor = { ...actual, ...accion.cambios };
       const textos: string[] = [];
-      const { meta_mes, tope_descuento_pct } = accion.cambios;
-      if (meta_mes !== undefined && meta_mes !== actual.meta_mes) textos.push(`Cambió la meta del mes de ${actual.nombre} de RD$ ${cifra(actual.meta_mes)} a RD$ ${cifra(meta_mes)}`);
-      if (tope_descuento_pct !== undefined && tope_descuento_pct !== actual.tope_descuento_pct) textos.push(`Cambió el tope de descuento de ${actual.nombre} de ${actual.tope_descuento_pct} % a ${tope_descuento_pct} %`);
+      if (nuevo.nombre !== actual.nombre) textos.push(`Cambió el nombre de ${actual.nombre} a ${nuevo.nombre}`);
+      if (nuevo.ruta !== actual.ruta) textos.push(`Cambió la ruta de ${nuevo.nombre} de ${actual.ruta} a ${nuevo.ruta}`);
+      if (nuevo.telefono !== actual.telefono) textos.push(`Cambió el teléfono de ${nuevo.nombre}`);
+      if (nuevo.comision_pct !== actual.comision_pct) textos.push(`Cambió la comisión de ${nuevo.nombre} de ${actual.comision_pct} % a ${nuevo.comision_pct} %`);
+      if (nuevo.meta_mes !== actual.meta_mes) textos.push(`Cambió la meta del mes de ${nuevo.nombre} de RD$ ${cifra(actual.meta_mes)} a RD$ ${cifra(nuevo.meta_mes)}`);
+      if (nuevo.tope_descuento_pct !== actual.tope_descuento_pct) textos.push(`Cambió el tope de descuento de ${nuevo.nombre} de ${actual.tope_descuento_pct} % a ${nuevo.tope_descuento_pct} %`);
+      const renombrado = nuevo.nombre !== actual.nombre;
       return {
         ...estado,
-        vendedores: estado.vendedores.map((v) => (v.codigo === accion.codigo ? { ...v, ...accion.cambios } : v)),
+        vendedores: estado.vendedores.map((v) => (v.codigo === accion.codigo ? nuevo : v)),
+        clientes: renombrado ? estado.clientes.map((c) => (c.vendedor === actual.nombre ? { ...c, vendedor: nuevo.nombre } : c)) : estado.clientes,
+        pedidos: renombrado ? estado.pedidos.map((p) => (p.tomado_por === actual.nombre ? { ...p, tomado_por: nuevo.nombre } : p)) : estado.pedidos,
+        solicitudes: renombrado
+          ? estado.solicitudes.map((x) => (x.sugerido.vendedor === actual.nombre ? { ...x, sugerido: { ...x.sugerido, vendedor: nuevo.nombre } } : x))
+          : estado.solicitudes,
         auditoria: [...textos.map((texto, i) => ({ id: `a-${estado.secuencia}-vendedor-${i}`, fecha: estado.ahora, usuario: quien, texto })), ...estado.auditoria],
       };
     }
+
+    case "vendedor/nuevo": {
+      const codigo = String(Math.max(0, ...estado.vendedores.map((v) => Number(v.codigo) || 0)) + 1);
+      const vendedor: Vendedor = { codigo, ...accion.datos, ventas_fuera: 0, visitas_previstas: 0, visitas_hechas: 0, posicion: null, activo: true };
+      return {
+        ...estado,
+        vendedores: [...estado.vendedores, vendedor],
+        auditoria: [{ id: `a-${estado.secuencia}-vendedor`, fecha: estado.ahora, usuario: quien, texto: `Creó al vendedor ${vendedor.nombre} (cód. ${codigo}) con comisión de ${vendedor.comision_pct} %` }, ...estado.auditoria],
+      };
+    }
+
+    case "vendedor/baja": {
+      const actual = estado.vendedores.find((v) => v.codigo === accion.codigo);
+      const destino = estado.vendedores.find((v) => v.nombre === accion.pasar_a && v.activo && v.codigo !== accion.codigo);
+      if (!actual || !actual.activo || actual.codigo === VENDEDOR_DE_PLANTA) return estado;
+      const cartera = estado.clientes.filter((c) => c.vendedor === actual.nombre);
+      if (cartera.length && !destino) return estado;
+      return {
+        ...estado,
+        vendedores: estado.vendedores.map((v) => (v.codigo === actual.codigo ? { ...v, activo: false } : v)),
+        clientes: destino ? estado.clientes.map((c) => (c.vendedor === actual.nombre ? { ...c, vendedor: destino.nombre, ruta_vendedor: destino.ruta } : c)) : estado.clientes,
+        auditoria: [
+          {
+            id: `a-${estado.secuencia}-baja`,
+            fecha: estado.ahora,
+            usuario: quien,
+            texto: cartera.length && destino
+              ? `Dio de baja a ${actual.nombre} y pasó ${cartera.length} cliente${cartera.length === 1 ? "" : "s"} a ${destino.nombre}`
+              : `Dio de baja a ${actual.nombre}`,
+          },
+          ...estado.auditoria,
+        ],
+      };
+    }
+
+    case "vendedor/reactivar": {
+      const actual = estado.vendedores.find((v) => v.codigo === accion.codigo);
+      if (!actual || actual.activo) return estado;
+      return {
+        ...estado,
+        vendedores: estado.vendedores.map((v) => (v.codigo === actual.codigo ? { ...v, activo: true } : v)),
+        auditoria: [{ id: `a-${estado.secuencia}-reactivar`, fecha: estado.ahora, usuario: quien, texto: `Reactivó a ${actual.nombre}` }, ...estado.auditoria],
+      };
+    }
+
+    case "cartera/mover": {
+      const cliente = estado.clientes.find((c) => c.id === accion.cliente);
+      const destino = estado.vendedores.find((v) => v.nombre === accion.vendedor && v.activo);
+      if (!cliente || !destino || cliente.vendedor === destino.nombre) return estado;
+      return {
+        ...estado,
+        clientes: estado.clientes.map((c) => (c.id === cliente.id ? { ...c, vendedor: destino.nombre, ruta_vendedor: destino.ruta } : c)),
+        auditoria: [{ id: `a-${estado.secuencia}-cartera`, fecha: estado.ahora, usuario: quien, texto: `Pasó a ${cliente.nombre} de ${cliente.vendedor} a ${destino.nombre}` }, ...estado.auditoria],
+      };
+    }
+
+    case "relacionados/recalcular": {
+      const relacionados = calcularRelacionados(estado.pedidos, umbralRelacionados(estado.reglas), estado.ahora);
+      return {
+        ...estado,
+        relacionados,
+        auditoria: [
+          { id: `a-${estado.secuencia}-relacionados`, fecha: estado.ahora, usuario: quien, texto: `Recalculó los productos relacionados: ${relacionados.total} relaciones con umbral de ${relacionados.umbral} %` },
+          ...estado.auditoria,
+        ],
+      };
+    }
+
+    case "demanda/proponer":
+      return { ...estado, demanda: estado.demanda.map((d) => (d.id === accion.id && !d.propuesta ? { ...d, propuesta: { fecha: estado.ahora, usuario: quien } } : d)) };
 
     case "sap/estado":
       return { ...estado, sap: { estado: accion.estado, respuesta_s: accion.estado === "en_linea" ? 2.1 : accion.estado === "lento" ? 8.2 : 30, desde: estado.ahora } };
@@ -263,7 +372,10 @@ function reductor(anterior: EstadoDemo, accion: Accion): EstadoDemo {
         ...estado,
         clientes: estado.clientes.map((c) => {
           if (c.id !== accion.id) return c;
-          const cambiado = { ...c, ...accion.cambios };
+          const cambiado = normalizarPago({ ...c, ...accion.cambios });
+          if (accion.cambios.vendedor && accion.cambios.vendedor !== c.vendedor && accion.cambios.ruta_vendedor === undefined) {
+            cambiado.ruta_vendedor = estado.vendedores.find((v) => v.nombre === cambiado.vendedor)?.ruta ?? "";
+          }
           const bloqueada = accion.cambios.bloqueada ?? bloqueadaPorAtraso(cambiado, estado.reglas, estado.ahora);
           return { ...cambiado, bloqueada, estado: bloqueada ? "bloqueado" : cambiado.estado === "pendiente" ? "pendiente" : "activo" };
         }),
@@ -272,7 +384,7 @@ function reductor(anterior: EstadoDemo, accion: Accion): EstadoDemo {
     case "cliente/nuevo":
       return {
         ...estado,
-        clientes: [accion.cliente, ...estado.clientes],
+        clientes: [normalizarPago(accion.cliente), ...estado.clientes],
         eventos: [evento(estado, { pedido: accion.cliente.codigo, operacion: "Crear socio de negocio", documento: accion.cliente.codigo, intentos: 1, resultado: "ok", detalle: `OK · ${accion.cliente.razon_social}` }), ...estado.eventos],
       };
 
@@ -286,7 +398,7 @@ function reductor(anterior: EstadoDemo, accion: Accion): EstadoDemo {
           solicitudes,
           clientes: estado.clientes.map((c) =>
             c.id === solicitud.cliente_id
-              ? { ...c, usuarios: [...c.usuarios, { nombre: solicitud.contacto, rol: "Comprador", telefono: solicitud.telefono, correo: "" }] }
+              ? { ...c, usuarios: [...c.usuarios, { nombre: solicitud.contacto, rol: "Comprador" as const, telefono: solicitud.telefono, correo: "" }] }
               : c,
           ),
         };
@@ -302,11 +414,15 @@ function reductor(anterior: EstadoDemo, accion: Accion): EstadoDemo {
         rnc: solicitud.rnc,
         direccion: solicitud.direccion.split(",")[0],
         ciudad,
+        telefono: solicitud.telefono,
         correo: "",
+        contacto: solicitud.contacto,
         tipo: accion.datos.tipo,
         lista: accion.datos.lista,
         vendedor: accion.datos.vendedor,
-        ruta_vendedor: "",
+        ruta_vendedor: estado.vendedores.find((v) => v.nombre === accion.datos.vendedor)?.ruta ?? "",
+        pago: accion.datos.limite > 0 ? "credito" : "contado",
+        precios: "regla",
         limite: accion.datos.limite,
         usado: 0,
         plazo_dias: accion.datos.limite > 0 ? 30 : 0,
@@ -393,7 +509,7 @@ function reductor(anterior: EstadoDemo, accion: Accion): EstadoDemo {
         if (!cambio || (cambio.valor === r.valor && cambio.dias === r.dias)) return r;
         const texto = cambio.valor !== r.valor
           ? `Cambió «${r.nombre}» de ${r.etiquetas[r.valor] ?? r.valor} a ${r.etiquetas[cambio.valor] ?? cambio.valor}`
-          : `Cambió los días de «${r.nombre}» de ${r.dias} a ${cambio.dias}`;
+          : `Cambió ${r.numero?.unidad === "%" ? "el umbral" : "los días"} de «${r.nombre}» de ${r.dias} a ${cambio.dias}${r.numero?.unidad === "%" ? " %" : ""}`;
         nuevas.push({ id: `a-${estado.secuencia}-${r.clave}`, fecha: estado.ahora, usuario: quien, texto });
         return { ...r, valor: cambio.valor, dias: cambio.dias };
       });
@@ -490,6 +606,8 @@ export function ProveedorDemo({ children, usuarioInicial }: { children: ReactNod
               grupo: local?.grupo ?? "venta",
               por_defecto: local?.por_defecto ?? r.valor,
               etiquetas: local?.etiquetas ?? Object.fromEntries(r.opciones.map((o) => [o, o])),
+              ayudas: local?.ayudas,
+              numero: local?.numero,
             };
           }),
         });
@@ -534,6 +652,7 @@ export function creditoDe(cliente: Cliente, ahora: string, reglas: ReglaBO[]) {
     .filter((x) => x.edad <= dias && x.edad >= dias - 4)
     .map((x) => ({ ...x, faltan: dias - x.edad }));
   return {
+    contado: esContado(cliente),
     limite: cliente.limite,
     usado: cliente.usado,
     disponible: Math.max(0, cliente.limite - cliente.usado),
@@ -545,7 +664,7 @@ export function creditoDe(cliente: Cliente, ahora: string, reglas: ReglaBO[]) {
 }
 
 export function usoConPedido(cliente: Cliente, pedido: PedidoBO) {
-  if (!cliente.limite) return null;
+  if (esContado(cliente) || !cliente.limite) return null;
   return ((cliente.usado + pedido.total) / cliente.limite) * 100;
 }
 

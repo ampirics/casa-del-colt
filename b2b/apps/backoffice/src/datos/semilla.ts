@@ -16,11 +16,13 @@ import type {
   PagoBO,
   PedidoBO,
   ReglaBO,
+  Relacionados,
   Solicitud,
   UsuarioBO,
   Vendedor,
 } from "@/lib/mayoreo";
 import { diasEntre, fueraDeHorario, horaLocal, sumarMinutos } from "@/lib/formato";
+import { calcularRelacionados, UMBRAL_RELACIONADOS } from "@/lib/relacionados";
 
 export const ITBIS = 0.18;
 
@@ -29,6 +31,7 @@ export function enRD(local: string) {
 }
 
 export const AHORA = enRD("2026-11-20T10:24");
+export const SINCRONIZACION = enRD("2026-11-20T07:00");
 
 export const CUENTAS: Cuenta[] = [
   { usuario: "gerencia@lcdc.demo", nombre: "Carolina Peña", rol: "lcdc-gerencia", titulo: "Gerencia comercial" },
@@ -64,18 +67,20 @@ const EJEMPLO_VENDEDOR: Record<string, Pick<Vendedor, "meta_mes" | "ventas_fuera
 export function construirVendedores(): Vendedor[] {
   return vendedoresJson.map((v) => {
     const { tope, ...ejemplo } = EJEMPLO_VENDEDOR[v.codigo] ?? { meta_mes: 0, ventas_fuera: 0, visitas_previstas: 0, visitas_hechas: 0, posicion: null };
-    return { ...v, ...ejemplo, tope_descuento_pct: tope ?? TOPE_DESCUENTO };
+    return { ...v, ...ejemplo, tope_descuento_pct: tope ?? TOPE_DESCUENTO, activo: true };
   });
 }
 
-export const VENDEDORES = vendedoresJson.map((v) => v.nombre);
+function telefonoConGuiones(numero: string) {
+  return numero.length === 10 ? `${numero.slice(0, 3)}-${numero.slice(3, 6)}-${numero.slice(6)}` : numero;
+}
 
 function factura(numero: string, fecha: string, vence: string, monto: number): Factura {
   const vencida = new Date(`${vence}T23:59:59-04:00`).getTime() < new Date(AHORA).getTime();
   return { numero, tipo: "factura", fecha, vence, monto, saldo: monto, estado: vencida ? "vencida" : "pendiente", pdf: null };
 }
 
-const PILOTO: Record<string, Omit<Cliente, "id" | "nombre" | "ciudad" | "limite" | "usado" | "plazo_dias" | "bloqueada" | "ultimo_pedido" | "promedio_mes">> = {
+const PILOTO: Record<string, Omit<Cliente, "id" | "nombre" | "ciudad" | "telefono" | "contacto" | "pago" | "precios" | "limite" | "usado" | "plazo_dias" | "bloqueada" | "ultimo_pedido" | "promedio_mes">> = {
   rap: {
     codigo: "C-00418",
     razon_social: "Repuestos Rap, SRL",
@@ -177,43 +182,43 @@ const PILOTO: Record<string, Omit<Cliente, "id" | "nombre" | "ciudad" | "limite"
 const OTROS: Cliente[] = [
   {
     id: "el-cibao", codigo: "C-00288", nombre: "Auto Repuestos El Cibao", razon_social: "Auto Repuestos El Cibao, SRL",
-    rnc: "1-30-55102-7", direccion: "Calle Duvergé 18", ciudad: "La Vega", correo: "", tipo: "Mayorista B", lista: "Mayoreo 3",
-    vendedor: "José Peralta", ruta_vendedor: "Ruta La Vega · martes", limite: 150000, usado: 151200, plazo_dias: 30,
+    rnc: "1-30-55102-7", direccion: "Calle Duvergé 18", ciudad: "La Vega", telefono: "809-555-0199", correo: "", contacto: "Rafael Hidalgo", tipo: "Mayorista B", lista: "Mayoreo 3",
+    vendedor: "José Peralta", ruta_vendedor: "Ruta La Vega · martes", pago: "credito", precios: "regla", limite: 150000, usado: 151200, plazo_dias: 30,
     bloqueada: true, piloto: false, lista_blanca: false, bloqueo_automatico: true, pide_sin_vendedor: true, estado: "bloqueado", usuarios: [], facturas: [],
     ultimo_pedido: enRD("2026-09-12T10:40"), promedio_mes: 84200,
   },
   {
     id: "hermanos-pena", codigo: "C-00702", nombre: "Repuestos Hermanos Peña", razon_social: "Repuestos Hermanos Peña, SRL",
-    rnc: "1-31-90377-4", direccion: "Av. Libertad 77", ciudad: "San Francisco de Macorís", correo: "", tipo: "Taller", lista: "Taller 1",
-    vendedor: "Daniel Ferreras", ruta_vendedor: "Ruta Nordeste · miércoles", limite: 80000, usado: 31400, plazo_dias: 30,
+    rnc: "1-31-90377-4", direccion: "Av. Libertad 77", ciudad: "San Francisco de Macorís", telefono: "809-555-0156", correo: "", contacto: "Ernesto Peña", tipo: "Taller", lista: "Taller 1",
+    vendedor: "Daniel Ferreras", ruta_vendedor: "Ruta Nordeste · miércoles", pago: "credito", precios: "regla", limite: 80000, usado: 31400, plazo_dias: 30,
     bloqueada: false, piloto: false, lista_blanca: false, bloqueo_automatico: true, pide_sin_vendedor: true, estado: "activo", usuarios: [], facturas: [],
     ultimo_pedido: enRD("2026-11-14T11:05"), promedio_mes: 46900,
   },
   {
     id: "del-este", codigo: "C-00144", nombre: "Importadora Del Este", razon_social: "Importadora Del Este, SRL",
-    rnc: "1-01-63390-2", direccion: "Av. Santa Rosa 140", ciudad: "La Romana", correo: "", tipo: "Mayorista A", lista: "Mayoreo 2",
-    vendedor: "Pedro Matos", ruta_vendedor: "Ruta Este · jueves", limite: 400000, usado: 212700, plazo_dias: 30,
+    rnc: "1-01-63390-2", direccion: "Av. Santa Rosa 140", ciudad: "La Romana", telefono: "809-555-0121", correo: "", contacto: "Altagracia Mejía", tipo: "Mayorista A", lista: "Mayoreo 2",
+    vendedor: "Pedro Matos", ruta_vendedor: "Ruta Este · jueves", pago: "credito", precios: "regla", limite: 400000, usado: 212700, plazo_dias: 30,
     bloqueada: false, piloto: false, lista_blanca: false, bloqueo_automatico: true, pide_sin_vendedor: true, estado: "activo", usuarios: [], facturas: [],
     ultimo_pedido: enRD("2026-11-18T15:20"), promedio_mes: 322700,
   },
   {
     id: "la-fe", codigo: "C-00351", nombre: "Repuestos La Fe", razon_social: "Repuestos La Fe, EIRL",
-    rnc: "1-31-11843-6", direccion: "Av. Charles de Gaulle 9", ciudad: "Santo Domingo Este", correo: "", tipo: "Mayorista B", lista: "Mayoreo 3",
-    vendedor: "Rosa Jiménez", ruta_vendedor: "Ruta Santo Domingo · viernes", limite: 120000, usado: 18600, plazo_dias: 30,
+    rnc: "1-31-11843-6", direccion: "Av. Charles de Gaulle 9", ciudad: "Santo Domingo Este", telefono: "829-555-0134", correo: "", contacto: "Fe María Santana", tipo: "Mayorista B", lista: "Mayoreo 3",
+    vendedor: "Rosa Jiménez", ruta_vendedor: "Ruta Santo Domingo · viernes", pago: "credito", precios: "regla", limite: 120000, usado: 18600, plazo_dias: 30,
     bloqueada: false, piloto: false, lista_blanca: false, bloqueo_automatico: true, pide_sin_vendedor: false, estado: "activo", usuarios: [], facturas: [],
     ultimo_pedido: enRD("2026-10-02T09:30"), promedio_mes: 51300,
   },
   {
     id: "higuey", codigo: "C-00415", nombre: "Mundo Repuestos Higüey", razon_social: "Mundo Repuestos Higüey, SRL",
-    rnc: "1-30-40021-8", direccion: "Calle Agustín Guerrero 31", ciudad: "Higüey", correo: "", tipo: "Taller", lista: "Taller 1",
-    vendedor: "Pedro Matos", ruta_vendedor: "Ruta Este · jueves", limite: 90000, usado: 9100, plazo_dias: 30,
+    rnc: "1-30-40021-8", direccion: "Calle Agustín Guerrero 31", ciudad: "Higüey", telefono: "809-555-0172", correo: "", contacto: "Domingo Cedeño", tipo: "Taller", lista: "Taller 1",
+    vendedor: "Pedro Matos", ruta_vendedor: "Ruta Este · jueves", pago: "credito", precios: "regla", limite: 90000, usado: 9100, plazo_dias: 30,
     bloqueada: false, piloto: false, lista_blanca: false, bloqueo_automatico: true, pide_sin_vendedor: true, estado: "activo", usuarios: [], facturas: [],
     ultimo_pedido: enRD("2026-10-09T13:15"), promedio_mes: 38900,
   },
   {
     id: "san-juan", codigo: "C-00528", nombre: "Repuestos San Juan", razon_social: "Repuestos San Juan, SRL",
-    rnc: "1-31-27719-0", direccion: "Calle Independencia 52", ciudad: "San Juan de la Maguana", correo: "", tipo: "Mayorista B", lista: "Mayoreo 3",
-    vendedor: "Yunior Castillo", ruta_vendedor: "Ruta Sur · martes", limite: 100000, usado: 0, plazo_dias: 30,
+    rnc: "1-31-27719-0", direccion: "Calle Independencia 52", ciudad: "San Juan de la Maguana", telefono: "809-555-0148", correo: "", contacto: "Leonel Ramírez", tipo: "Mayorista B", lista: "Mayoreo 3",
+    vendedor: "Yunior Castillo", ruta_vendedor: "Ruta Sur · martes", pago: "credito", precios: "regla", limite: 100000, usado: 0, plazo_dias: 30,
     bloqueada: false, piloto: false, lista_blanca: false, bloqueo_automatico: true, pide_sin_vendedor: true, estado: "activo", usuarios: [], facturas: [],
     ultimo_pedido: enRD("2026-10-15T16:45"), promedio_mes: 29700,
   },
@@ -242,12 +247,33 @@ const POOL = catalogo.filter(
   (p) => p.foto && p.precio >= 150 && p.precio <= 9000 && p.ruta[0] !== "Productos genericos" && !NO_GENERAR.has(p.codigo),
 );
 
+const JUEGOS: { base: string; con: [string, number][] }[] = [
+  { base: "IM000296", con: [["IM000053", 0.75], ["IM001457", 0.4]] },
+  { base: "IM000314", con: [["IM002397", 0.7], ["LC211232", 0.55], ["IM001459", 0.3]] },
+  { base: "LC208821", con: [["LC105677", 0.8], ["LC104429", 0.45]] },
+  { base: "LC106866", con: [["IM001450", 0.75], ["IM003583", 0.4]] },
+  { base: "IM000331", con: [["IM000338", 0.7], ["IM100234", 0.45]] },
+  { base: "LC211022", con: [["IM100562", 0.8]] },
+  { base: "LC105036", con: [["LC105667", 0.75]] },
+  { base: "IM000333", con: [["IM000341", 0.7], ["IM100890", 0.45]] },
+  { base: "LC100449", con: [["LC100493", 0.8]] },
+];
+
+function juegoDe(clave: string): string[] {
+  if (!clave.startsWith("h-")) return [];
+  const r = azar(semilla(`juego-${clave}`));
+  if (r() >= 0.7) return [];
+  const juego = JUEGOS[Math.floor(r() * JUEGOS.length)];
+  return [juego.base, ...juego.con.filter(([, p]) => r() < p).map(([codigo]) => codigo)];
+}
+
 function lineasAzar(clave: string, objetivo: number): [string, number][] {
   const r = azar(semilla(`lineas-${clave}`));
-  const n = 3 + Math.floor(r() * 6);
-  const usados = new Set<string>();
-  const lineas: [string, number][] = [];
+  const juego = juegoDe(clave);
+  const n = Math.max(3 + Math.floor(r() * 6), juego.length + 1);
+  const usados = new Set<string>(juego);
   const porLinea = objetivo / n;
+  const lineas: [string, number][] = juego.map((codigo) => [codigo, Math.min(Math.max(1, Math.round((porLinea / pieza(codigo).precio) * (0.6 + r() * 0.8))), 60)]);
   while (lineas.length < n) {
     const p = POOL[Math.floor(r() * POOL.length)];
     if (usados.has(p.codigo)) continue;
@@ -475,6 +501,10 @@ function construirClientes(pedidos: PedidoBO[]): Cliente[] {
       id: t.id,
       nombre: t.nombre,
       ciudad: t.ciudad,
+      telefono: telefonoConGuiones(t.telefono),
+      contacto: PILOTO[t.id].usuarios[0]?.nombre ?? "",
+      pago: t.limite > 0 ? "credito" : "contado",
+      precios: "regla",
       limite: t.limite,
       usado: t.usado,
       plazo_dias: t.plazo_dias,
@@ -573,9 +603,9 @@ function construirPagos(pedidos: PedidoBO[], claves: Record<string, string>): Pa
 
 function regla(
   clave: string, grupo: ReglaBO["grupo"], nombre: string, descripcion: string, etiquetas: Record<string, string>,
-  por_defecto: string, dias: number | null = null,
+  por_defecto: string, dias: number | null = null, extra: Pick<ReglaBO, "ayudas" | "numero"> = {},
 ): ReglaBO {
-  return { clave, grupo, nombre, descripcion, opciones: Object.keys(etiquetas), etiquetas, valor: por_defecto, por_defecto, dias };
+  return { clave, grupo, nombre, descripcion, opciones: Object.keys(etiquetas), etiquetas, valor: por_defecto, por_defecto, dias, ...extra };
 }
 
 const ACTIVA = { on: "Activada", off: "Desactivada" };
@@ -587,10 +617,19 @@ export function construirReglas(): ReglaBO[] {
     regla("comision", "venta", "Comisión del pedido", "A quién se le paga la comisión de los pedidos que entran solos.", { asignado: "Vendedor asignado", planta: "Vendedor de planta" }, "asignado"),
     regla("sin_existencia", "venta", "Aceptar piezas sin existencia como «por confirmar»", "La línea entra y el almacén la confirma o la anula al día siguiente.", ACTIVA, "on"),
     regla("sobre_limite", "venta", "Pedido sobre el límite", "Qué pasa cuando el pedido pasa el crédito disponible.", { en_espera: "En espera", bloquear: "Bloquear" }, "en_espera"),
-    regla("bloqueo_por_atraso", "venta", "Bloqueo por atraso", "Bloquea pedidos nuevos a crédito si la tienda tiene facturas con más días de los indicados.", ACTIVA, "on", 60),
+    regla("bloqueo_por_atraso", "venta", "Bloqueo por atraso", "Bloquea pedidos nuevos a crédito si la tienda tiene facturas con más días de los indicados.", ACTIVA, "on", 60,
+      { numero: { etiqueta: "Días", unidad: "días", minimo: 30, maximo: 120, por_defecto: 60 } }),
     regla("alta_de_clientes", "venta", "Alta de clientes", "Si una tienda nueva queda activa sola o pasa por revisión interna.", { automatica: "Automática", con_aprobacion: "Con aprobación" }, "con_aprobacion"),
     regla("despacho", "venta", "Despacho", "Dónde se arma el pedido cuando las piezas están en varios almacenes.", { consolidado: "Consolidado en la Duarte", transferencia: "Transferencia" }, "consolidado"),
-    regla("precios_visibles", "venta", "Precios visibles", "Quién ve los precios del catálogo.", { registrados: "Solo registrados", publico: "Público" }, "registrados"),
+    regla("precios_visibles", "venta", "Precios en la app y el portal", "Quién ve los precios del catálogo. Cada cliente puede tener su propio valor en su ficha.",
+      { registrados: "Solo clientes registrados", publico: "Públicos", ocultos: "Ocultos" }, "registrados", null,
+      { ayudas: {
+        registrados: "Hay que iniciar sesión para ver precios; quien no ha entrado ve el catálogo sin ellos.",
+        publico: "Cualquiera ve los precios, sin iniciar sesión.",
+        ocultos: "Se puede buscar pero no se ven precios, ni con la sesión iniciada.",
+      } }),
+    regla("productos_relacionados", "venta", "Productos relacionados", "«Se pide junto con» sale del historial de pedidos: una pieza se relaciona con otra si aparece en al menos ese porcentaje de sus pedidos, con un mínimo de 2 pedidos en común.",
+      ACTIVA, "on", UMBRAL_RELACIONADOS, { numero: { etiqueta: "Umbral", unidad: "%", minimo: 10, maximo: 100, por_defecto: UMBRAL_RELACIONADOS } }),
     regla("pasarela_azul", "pagos", "Tarjeta · pasarela Azul", "Visa y Mastercard desde la app y el portal, por la página de pago de Azul.", ACTIVA, "on"),
     regla("pasarela_cardnet", "pagos", "Segunda pasarela · CardNet", "Respaldo si Azul no responde. Requiere contrato y credenciales.", ACTIVA, "off"),
     regla("transferencias", "pagos", "Aceptar transferencias con comprobante", "La tienda sube la foto y crédito la valida antes de aplicarla en SAP.", ACTIVA, "on"),
@@ -651,7 +690,7 @@ function construirDemanda(): DemandaBO[] {
     unidades: number, marca: string | null = null, codigo: string | null = null,
   ): DemandaBO => ({
     id, descripcion, motivo, veces, antes, tiendas: tiendas.length, tiendas_nombres: tiendas, ultima: enRD(ultima), unidades, marca, codigo,
-    en_catalogo: codigo !== null,
+    en_catalogo: codigo !== null, propuesta: null,
   });
   return [
     fila("d1", "Bomba de agua Ford Ranger 2.2", "no_vendemos", 9, 4, ["Repuestos Rap", "Repuestos KyP", "Repuestos Norteños", "Rep. y Acc. Santiago"], "2026-11-20T02:14", 11, "Ford"),
@@ -681,6 +720,7 @@ export interface DatosDemo {
   demanda: DemandaBO[];
   sap: { estado: EstadoSAP; respuesta_s: number; desde: string | null };
   transferencias: ConfigTransferencias;
+  relacionados: Relacionados;
   claves: Record<string, string>;
 }
 
@@ -702,6 +742,7 @@ export function datosIniciales(): DatosDemo {
     demanda: construirDemanda(),
     sap: { estado: "lento", respuesta_s: 8.2, desde: enRD("2026-11-20T10:18") },
     transferencias: { banco: "Banco Popular Dominicano", tipo: "Cuenta corriente", numero: "812-345678-9", titular: "La Casa del Colt, SRL" },
+    relacionados: calcularRelacionados(pedidos.filter((p) => p.recibido < SINCRONIZACION), UMBRAL_RELACIONADOS, SINCRONIZACION),
     claves,
   };
 }

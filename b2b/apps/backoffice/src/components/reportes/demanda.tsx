@@ -7,13 +7,13 @@ import { toast } from "@/lib/avisos";
 import { Encabezado } from "@/components/shell/encabezado";
 import { Boton } from "@/components/ui/boton";
 import { Dialogo } from "@/components/ui/dialogo";
-import { Segmentado } from "@/components/ui/controles";
 import { NumeroAnimado, Tabla, Td, Th } from "@/components/ui/datos";
 import { FotoPieza } from "@/components/ui/foto-pieza";
+import { Insignia } from "@/components/ui/insignia";
 import { useDemo } from "@/datos/demo";
 import { buscarPieza, categoria, enDuarte, nombreCorto, urlFoto } from "@/datos/catalogo";
 import type { DemandaBO } from "@/lib/mayoreo";
-import { cifra, cuando, rd } from "@/lib/formato";
+import { cifra, cuando, fechaCorta, rd } from "@/lib/formato";
 import { descargarCSV } from "@/lib/exportar";
 import { cn } from "@/lib/utils";
 
@@ -45,8 +45,9 @@ function Tendencia({ d }: { d: DemandaBO }) {
 }
 
 export function Demanda() {
-  const { estado } = useDemo();
+  const { estado, enviar } = useDemo();
   const [elegida, setElegida] = useState<DemandaBO | null>(null);
+  const actual = elegida ? estado.demanda.find((d) => d.id === elegida.id) ?? elegida : null;
   const filas = [...estado.demanda].sort((a, b) => b.veces - a.veces);
   const sinResultado = filas.filter((d) => d.motivo !== "sin_existencia").reduce((s, d) => s + d.veces, 0);
   const sinExistencia = filas.filter((d) => d.motivo === "sin_existencia").reduce((s, d) => s + d.veces, 0);
@@ -63,12 +64,11 @@ export function Demanda() {
         subtitulo="Lo que las tiendas buscaron o pidieron y no pudimos vender · últimos 30 días"
         acciones={
           <>
-            <Segmentado etiqueta="Periodo" valor="30" alCambiar={() => undefined} opciones={[{ valor: "30", texto: "30 días" }]} />
             <Boton
               onClick={() => {
                 descargarCSV("demanda-no-atendida.csv", [
-                  ["pieza", "motivo", "veces", "tiendas", "unidades", "codigo"],
-                  ...filas.map((d) => [d.descripcion, textoMotivo(d), d.veces, d.tiendas_nombres.join(" / "), d.unidades, d.codigo ?? ""]),
+                  ["pieza", "motivo", "veces", "tiendas", "unidades", "codigo", "propuesta_a_compras"],
+                  ...filas.map((d) => [d.descripcion, textoMotivo(d), d.veces, d.tiendas_nombres.join(" / "), d.unidades, d.codigo ?? "", d.propuesta ? `${d.propuesta.usuario} · ${fechaCorta(d.propuesta.fecha)}` : ""]),
                 ]);
                 toast("Lista exportada para compras", { description: "Se descargó el archivo CSV." });
               }}
@@ -109,7 +109,14 @@ export function Demanda() {
         <tbody>
           {filas.map((d, i) => (
             <tr key={d.id} onClick={() => setElegida(d)} className="aparecer cursor-pointer transition-colors hover:bg-[#FAFAFA]" style={{ ["--i" as string]: i }}>
-              <Td className="font-medium">{d.descripcion}</Td>
+              <Td className="font-medium">
+                {d.descripcion}
+                {d.propuesta && (
+                  <Insignia tono="info" className="ml-2 align-middle">
+                    Propuesta a compras
+                  </Insignia>
+                )}
+              </Td>
               <Td className={cn("whitespace-nowrap", d.motivo === "no_vendemos" && "font-bold text-rojo-oscuro")}>{textoMotivo(d)}</Td>
               <Td alinear="der" className="cifra font-bold">
                 {d.veces}
@@ -138,8 +145,17 @@ export function Demanda() {
               <Link href={`/catalogo?codigo=${pieza.codigo}`}>Ver en el catálogo</Link>
             </Boton>
           ) : (
-            <Boton variante="primario" onClick={() => (toast("Enviado a compras", { description: "Para evaluar si se agrega al catálogo." }), setElegida(null))}>
-              Proponer a compras
+            <Boton
+              variante="primario"
+              disabled={Boolean(actual?.propuesta)}
+              onClick={() => {
+                if (!actual) return;
+                enviar({ tipo: "demanda/proponer", id: actual.id });
+                toast(`«${actual.descripcion}» propuesta a compras`, { description: "Queda marcada en la lista y sale en «Exportar para compras»." });
+                setElegida(null);
+              }}
+            >
+              {actual?.propuesta ? "Ya propuesta a compras" : "Proponer a compras"}
             </Boton>
           )
         }
@@ -171,6 +187,7 @@ export function Demanda() {
             <p className="text-base text-texto-2">
               Pidieron <strong className="text-tinta">{elegida.unidades} unidades</strong> en total. La última vez fue {cuando(elegida.ultima, estado.ahora).toLowerCase()}.
               {pieza && ` Venta perdida estimada: ${rd(pieza.precio * elegida.unidades * 1.18)}.`}
+              {actual?.propuesta && ` ${actual.propuesta.usuario} la propuso a compras ${cuando(actual.propuesta.fecha, estado.ahora).toLowerCase()}.`}
             </p>
           </div>
         )}

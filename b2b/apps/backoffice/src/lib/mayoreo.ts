@@ -48,7 +48,10 @@ export interface Vendedor {
   visitas_previstas: number;
   visitas_hechas: number;
   posicion: PosicionVendedor | null;
+  activo: boolean;
 }
+
+export type DatosVendedor = Pick<Vendedor, "nombre" | "telefono" | "ruta" | "comision_pct" | "meta_mes" | "tope_descuento_pct">;
 
 export interface UsuarioTienda {
   nombre: string;
@@ -59,6 +62,10 @@ export interface UsuarioTienda {
 
 export type TipoCliente = "Mayorista A" | "Mayorista B" | "Taller";
 
+export type TipoPago = "credito" | "contado";
+
+export type PreciosCliente = "regla" | "ver" | "ocultar";
+
 export interface Cliente {
   id: TiendaId;
   codigo: string;
@@ -67,11 +74,15 @@ export interface Cliente {
   rnc: string;
   direccion: string;
   ciudad: string;
+  telefono: string;
   correo: string;
+  contacto: string;
   tipo: TipoCliente;
   lista: string;
   vendedor: string;
   ruta_vendedor: string;
+  pago: TipoPago;
+  precios: PreciosCliente;
   limite: number;
   usado: number;
   plazo_dias: number;
@@ -137,6 +148,24 @@ export interface ReglaBO extends Regla {
   por_defecto: string;
   grupo: "venta" | "pagos" | "canales" | "piloto";
   etiquetas: Record<string, string>;
+  ayudas?: Record<string, string>;
+  numero?: { etiqueta: string; unidad: string; minimo: number; maximo: number; por_defecto: number };
+}
+
+export interface Relacion {
+  codigo: string;
+  juntos: number;
+  de: number;
+  pct: number;
+}
+
+export interface Relacionados {
+  umbral: number;
+  calculado: string;
+  pedidos: number;
+  total: number;
+  piezas: number;
+  por_pieza: Record<string, Relacion[]>;
 }
 
 export interface UsuarioBO {
@@ -178,6 +207,7 @@ export interface DemandaBO extends DemandaNoAtendida {
   ultima: string;
   antes: number;
   unidades: number;
+  propuesta: { fecha: string; usuario: string } | null;
 }
 
 export interface Cuenta {

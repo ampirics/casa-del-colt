@@ -1,14 +1,17 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Plus } from "lucide-react";
 import { Encabezado } from "@/components/shell/encabezado";
 import { Boton } from "@/components/ui/boton";
-import { Segmentado } from "@/components/ui/controles";
-import { BarraUso, Tabla, Td, Th } from "@/components/ui/datos";
+import { Chip, Segmentado } from "@/components/ui/controles";
+import { BarraUso, EstadoVacio, Tabla, Td, Th } from "@/components/ui/datos";
 import { Insignia } from "@/components/ui/insignia";
 import { useDemo, resumenVendedores } from "@/datos/demo";
 import { cifra, mesLargo, porcentaje, rd } from "@/lib/formato";
+import { gestionaVendedores } from "@/lib/permisos";
 import { cn } from "@/lib/utils";
+import { DialogoNuevoVendedor } from "./datos-vendedor";
 import { MapaVendedores } from "./mapa";
 import { PanelVendedor, telefono } from "./panel-vendedor";
 
@@ -18,12 +21,18 @@ export function Vendedores() {
   const { estado } = useDemo();
   const [vista, setVista] = useState<Vista>("lista");
   const [elegido, setElegido] = useState<string | null>(null);
+  const [deBaja, setDeBaja] = useState(false);
+  const [nuevo, setNuevo] = useState(false);
 
   useEffect(() => {
     if (new URLSearchParams(window.location.search).get("vista") === "mapa") setVista("mapa");
   }, []);
 
-  const filas = resumenVendedores(estado);
+  const todas = resumenVendedores(estado);
+  const filas = todas.filter((f) => f.vendedor.activo);
+  const bajas = todas.filter((f) => !f.vendedor.activo);
+  const visibles = deBaja ? bajas : filas;
+  const gestiona = gestionaVendedores(estado.cuenta.rol);
   const ventas = filas.reduce((s, f) => s + f.ventas, 0);
   const porAprobar = filas.reduce((s, f) => s + f.porAprobar, 0);
   const enCalle = filas.filter((f) => f.vendedor.posicion).length;
@@ -32,17 +41,25 @@ export function Vendedores() {
     <>
       <Encabezado
         titulo="Vendedores"
-        subtitulo={`${filas.length} vendedores · ${enCalle} en la calle hoy · ${rd(Math.round(ventas))} vendidos en ${mesLargo(estado.ahora).toLowerCase()}${porAprobar ? ` · ${porAprobar} descuento${porAprobar === 1 ? "" : "s"} por aprobar` : ""}`}
+        subtitulo={`${filas.length} vendedores activos${bajas.length ? ` · ${bajas.length} de baja` : ""} · ${enCalle} en la calle hoy · ${rd(Math.round(ventas))} vendidos en ${mesLargo(estado.ahora).toLowerCase()}${porAprobar ? ` · ${porAprobar} descuento${porAprobar === 1 ? "" : "s"} por aprobar` : ""}`}
         acciones={
-          <Segmentado
-            etiqueta="Vista"
-            valor={vista}
-            alCambiar={setVista}
-            opciones={[
-              { valor: "lista", texto: "Lista" },
-              { valor: "mapa", texto: "Dónde están" },
-            ]}
-          />
+          <>
+            <Segmentado
+              etiqueta="Vista"
+              valor={vista}
+              alCambiar={setVista}
+              opciones={[
+                { valor: "lista", texto: "Lista" },
+                { valor: "mapa", texto: "Dónde están" },
+              ]}
+            />
+            {gestiona && (
+              <Boton variante="rojo" onClick={() => setNuevo(true)}>
+                <Plus className="h-5 w-5" strokeWidth={2.5} />
+                Nuevo vendedor
+              </Boton>
+            )}
+          </>
         }
       />
 
@@ -52,7 +69,20 @@ export function Vendedores() {
         </div>
       ) : (
         <>
-          <Tabla minimo={1180}>
+          <div className="mb-4 flex flex-wrap items-center gap-2">
+            <Chip activo={!deBaja} alCambiar={() => setDeBaja(false)} cuenta={filas.length}>
+              Activos
+            </Chip>
+            <Chip activo={deBaja} alCambiar={() => setDeBaja(true)} cuenta={bajas.length}>
+              De baja
+            </Chip>
+          </div>
+          {visibles.length === 0 ? (
+            <div className="rounded-md border border-linea bg-white">
+              <EstadoVacio icono="nav-vendedor" titulo="Ningún vendedor de baja" texto="Los vendedores que se dan de baja quedan aquí con su historial y se pueden reactivar." />
+            </div>
+          ) : (
+          <Tabla minimo={1180} key={deBaja ? "baja" : "activos"}>
             <thead>
               <tr>
                 <Th>Vendedor</Th>
@@ -69,7 +99,7 @@ export function Vendedores() {
               </tr>
             </thead>
             <tbody>
-              {filas.map((f, i) => {
+              {visibles.map((f, i) => {
                 const v = f.vendedor;
                 return (
                   <tr
@@ -107,7 +137,9 @@ export function Vendedores() {
                     </Td>
                     <Td>
                       <span className="flex flex-wrap items-center gap-2">
-                        {v.visitas_previstas ? (
+                        {!v.activo ? (
+                          <Insignia tono="neutro">De baja</Insignia>
+                        ) : v.visitas_previstas ? (
                           <span className="whitespace-nowrap">
                             <span className="cifra font-bold">
                               {v.visitas_hechas} de {v.visitas_previstas}
@@ -134,13 +166,23 @@ export function Vendedores() {
               })}
             </tbody>
           </Tabla>
+          )}
           <p className="mt-3 text-sm text-texto-3">
             Ventas del mes: pedidos de la plataforma más las ventas por visita registradas en SAP. Metas, topes, ventas por visita y visitas son datos de ejemplo.
           </p>
         </>
       )}
 
-      <PanelVendedor fila={filas.find((f) => f.vendedor.codigo === elegido) ?? null} alCerrar={() => setElegido(null)} />
+      <PanelVendedor fila={todas.find((f) => f.vendedor.codigo === elegido) ?? null} alCerrar={() => setElegido(null)} />
+      <DialogoNuevoVendedor
+        abierto={nuevo}
+        alCambiar={setNuevo}
+        alCrear={(codigo) => {
+          setVista("lista");
+          setDeBaja(false);
+          setElegido(codigo);
+        }}
+      />
     </>
   );
 }

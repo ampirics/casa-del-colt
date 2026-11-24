@@ -11,6 +11,7 @@ import { Boton } from "@/components/ui/boton";
 import { useDemo, ventanaAnoche, contadores } from "@/datos/demo";
 import { enDuarte, nombreCorto, buscarPieza } from "@/datos/catalogo";
 import { cifra, cuandoDia, diasEntre, fechaCorta, rd } from "@/lib/formato";
+import { descargarCSV } from "@/lib/exportar";
 import { cn } from "@/lib/utils";
 import { EASE_PISTA } from "@/lib/movimiento";
 import type { EstadoDemo } from "@/datos/demo";
@@ -50,24 +51,32 @@ function Tabla({ cabeza, filas }: { cabeza: string[]; filas: ReactNode[][] }) {
   );
 }
 
+function faltantesDeAnoche(estado: EstadoDemo) {
+  const { desde, hasta } = ventanaAnoche(estado.ahora);
+  const anoche = estado.pedidos.filter((p) => p.recibido >= desde && p.recibido < hasta);
+  const faltantes = new Map<string, { nombre: string; tiendas: Set<string>; unidades: number; monto: number }>();
+  for (const p of anoche) {
+    for (const l of p.lineas.filter((x) => x.por_confirmar)) {
+      const f = faltantes.get(l.pieza.codigo) ?? { nombre: l.pieza.nombre, tiendas: new Set<string>(), unidades: 0, monto: 0 };
+      f.tiendas.add(p.tienda_id);
+      f.unidades += l.cantidad;
+      f.monto += l.subtotal;
+      faltantes.set(l.pieza.codigo, f);
+    }
+  }
+  return { anoche, filas: [...faltantes.entries()] };
+}
+
+function clientesInactivos(estado: EstadoDemo) {
+  return estado.clientes.filter((c) => c.ultimo_pedido && diasEntre(c.ultimo_pedido, estado.ahora) > 30).sort((a, b) => b.promedio_mes - a.promedio_mes);
+}
+
 const PREGUNTAS: Pregunta[] = [
   {
     id: "anoche",
     texto: "¿Qué pidieron anoche que no teníamos?",
     responder: (estado) => {
-      const { desde, hasta } = ventanaAnoche(estado.ahora);
-      const anoche = estado.pedidos.filter((p) => p.recibido >= desde && p.recibido < hasta);
-      const faltantes = new Map<string, { nombre: string; tiendas: Set<string>; unidades: number; monto: number }>();
-      for (const p of anoche) {
-        for (const l of p.lineas.filter((x) => x.por_confirmar)) {
-          const f = faltantes.get(l.pieza.codigo) ?? { nombre: l.pieza.nombre, tiendas: new Set<string>(), unidades: 0, monto: 0 };
-          f.tiendas.add(p.tienda_id);
-          f.unidades += l.cantidad;
-          f.monto += l.subtotal;
-          faltantes.set(l.pieza.codigo, f);
-        }
-      }
-      const filas = [...faltantes.entries()];
+      const { anoche, filas } = faltantesDeAnoche(estado);
       const monto = filas.reduce((s, [, f]) => s + f.monto, 0);
       return (
         <>
@@ -104,9 +113,7 @@ const PREGUNTAS: Pregunta[] = [
     id: "dejaron",
     texto: "¿Qué clientes dejaron de comprar?",
     responder: (estado) => {
-      const inactivos = estado.clientes
-        .filter((c) => c.ultimo_pedido && diasEntre(c.ultimo_pedido, estado.ahora) > 30)
-        .sort((a, b) => b.promedio_mes - a.promedio_mes);
+      const inactivos = clientesInactivos(estado);
       return (
         <>
           <p>
@@ -200,12 +207,35 @@ const PREGUNTAS: Pregunta[] = [
   },
 ];
 
-const ACCIONES: Record<string, { texto: string; aviso?: string; ruta?: string }[]> = {
+const ACCIONES: Record<string, { texto: string; ruta?: string; descargar?: (estado: EstadoDemo) => string }[]> = {
   anoche: [
-    { texto: "Enviar a compras", aviso: "Lista enviada a compras con las piezas sin existencia" },
+    {
+      texto: "Descargar lista para compras",
+      descargar: (estado) => {
+        const { filas } = faltantesDeAnoche(estado);
+        descargarCSV("sin-existencia-anoche.csv", [
+          ["codigo", "pieza", "tiendas", "unidades", "monto_sin_itbis"],
+          ...filas.map(([codigo, f]) => [codigo, f.nombre, f.tiendas.size, f.unidades, f.monto.toFixed(2)]),
+        ]);
+        return `Lista para compras descargada: ${filas.length} pieza${filas.length === 1 ? "" : "s"} sin existencia`;
+      },
+    },
     { texto: "Ver demanda no atendida", ruta: "/demanda" },
   ],
-  dejaron: [{ texto: "Avisar a los vendedores", aviso: "Cada vendedor recibió la lista de sus clientes" }],
+  dejaron: [
+    {
+      texto: "Descargar lista por vendedor",
+      descargar: (estado) => {
+        const inactivos = [...clientesInactivos(estado)].sort((a, b) => a.vendedor.localeCompare(b.vendedor));
+        descargarCSV("clientes-que-dejaron-de-comprar.csv", [
+          ["vendedor", "cliente", "codigo", "telefono", "ultimo_pedido", "dias_sin_comprar", "promedio_mes"],
+          ...inactivos.map((c) => [c.vendedor, c.nombre, c.codigo, c.telefono, fechaCorta(c.ultimo_pedido!), diasEntre(c.ultimo_pedido!, estado.ahora), c.promedio_mes]),
+        ]);
+        return `Lista descargada: ${inactivos.length} clientes agrupados por vendedor`;
+      },
+    },
+    { texto: "Ver clientes", ruta: "/clientes" },
+  ],
   agotar: [{ texto: "Ver catálogo", ruta: "/catalogo" }],
   pendiente: [],
 };
@@ -296,7 +326,7 @@ export function Asistente() {
                             </Link>
                           </Boton>
                         ) : (
-                          <Boton key={a.texto} variante={i === 0 ? "primario" : "secundario"} tamano="sm" onClick={() => toast(a.aviso ?? a.texto)}>
+                          <Boton key={a.texto} variante={i === 0 ? "primario" : "secundario"} tamano="sm" onClick={() => a.descargar && toast(a.descargar(estado), { description: "Se descargó el archivo CSV." })}>
                             {a.texto}
                           </Boton>
                         ),

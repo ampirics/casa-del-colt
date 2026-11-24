@@ -55,3 +55,9 @@ export function puedeVer(rol: Rol, ruta: string) {
 export function modulosDe(rol: Rol) {
   return MODULOS.filter((m) => m.roles.includes(rol));
 }
+
+const GESTIONA_VENDEDORES: Rol[] = ["lcdc-gerencia", "ampirics-admin"];
+
+export function gestionaVendedores(rol: Rol) {
+  return GESTIONA_VENDEDORES.includes(rol);
+}

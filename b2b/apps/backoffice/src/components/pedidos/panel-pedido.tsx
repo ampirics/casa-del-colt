@@ -14,7 +14,7 @@ import { FotoPieza } from "@/components/ui/foto-pieza";
 import { Icono } from "@/components/marca/icono";
 import { Punto } from "@/components/ui/insignia";
 import { usePaneles } from "@/components/shell/paneles";
-import { useDemo, creditoDe, usoConPedido } from "@/datos/demo";
+import { TEXTO_CONTADO, useDemo, creditoDe, usoConPedido } from "@/datos/demo";
 import { descuentoVigente, totales } from "@/datos/semilla";
 import { buscarPieza, categoria, enDuarte, nombreCorto } from "@/datos/catalogo";
 import type { PedidoBO } from "@/lib/mayoreo";
@@ -251,7 +251,7 @@ function ClienteCredito({ pedido }: { pedido: PedidoBO }) {
           {cliente.tipo} · {cliente.lista} · Vendedor {cliente.vendedor}
         </span>
       </button>
-      {cliente.limite > 0 ? (
+      {!credito.contado ? (
         <>
           <div className="mt-4 flex items-baseline justify-between text-sm">
             <span className="text-texto-3">{enEspera ? "Uso del límite con este pedido" : "Uso del límite"}</span>
@@ -284,7 +284,19 @@ function ClienteCredito({ pedido }: { pedido: PedidoBO }) {
           )}
         </>
       ) : (
-        <p className="mt-4 rounded-[3px] bg-lienzo px-3 py-2.5 text-sm text-texto-2">Sin crédito: paga con tarjeta o transferencia antes del despacho.</p>
+        <>
+          <p className="mt-4 rounded-[3px] bg-lienzo px-3 py-2.5 text-sm text-texto-2">
+            <strong className="text-tinta">{TEXTO_CONTADO}.</strong> Con tarjeta o transferencia.
+          </p>
+          {credito.usado > 0 && (
+            <div className="mt-3">
+              <Fila etiqueta="Debe">{rd(credito.usado)}</Fila>
+              <Fila etiqueta="Vencido">
+                <span className={credito.vencido > 0 ? "text-rojo-oscuro" : undefined}>{credito.vencido > 0 ? rd(credito.vencido) : "Nada vencido"}</span>
+              </Fila>
+            </div>
+          )}
+        </>
       )}
     </Tarjeta>
   );

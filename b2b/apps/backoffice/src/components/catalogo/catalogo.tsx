@@ -7,9 +7,10 @@ import { Tarjeta, EstadoVacio } from "@/components/ui/datos";
 import { FotoPieza } from "@/components/ui/foto-pieza";
 import { VistaDividida } from "@/components/ui/dividida";
 import { useDemo } from "@/datos/demo";
-import { catalogo, categoria, existencia, existencias, nombreCorto, urlFoto, vehiculo, type PiezaCatalogo } from "@/datos/catalogo";
+import { buscarPieza, catalogo, categoria, existencia, existencias, nombreCorto, urlFoto, vehiculo, type PiezaCatalogo } from "@/datos/catalogo";
 import { LISTAS } from "@/datos/semilla";
-import { cifra, diasEntre } from "@/lib/formato";
+import { cifra, diasEntre, porcentaje } from "@/lib/formato";
+import { relacionadosActivos } from "@/lib/relacionados";
 import { cn } from "@/lib/utils";
 import { transicion } from "@/lib/movimiento";
 import { motion } from "framer-motion";
@@ -33,12 +34,12 @@ function Detalle({ pieza, alElegir }: { pieza: PiezaCatalogo; alElegir: (codigo:
   const { estado } = useDemo();
   const almacenes = existencias(pieza.codigo);
   const alternativas = catalogo.filter((p) => p.referencia && p.referencia === pieza.referencia && p.codigo !== pieza.codigo);
-  const conjunto = new Map<string, number>();
-  for (const p of estado.pedidos) {
-    if (!p.lineas.some((l) => l.pieza.codigo === pieza.codigo)) continue;
-    for (const l of p.lineas) if (l.pieza.codigo !== pieza.codigo) conjunto.set(l.pieza.codigo, (conjunto.get(l.pieza.codigo) ?? 0) + 1);
-  }
-  const seCompraCon = [...conjunto.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([codigo]) => catalogo.find((p) => p.codigo === codigo)!);
+  const seCompraCon = relacionadosActivos(estado.reglas)
+    ? (estado.relacionados.por_pieza[pieza.codigo] ?? []).slice(0, 5).flatMap((r) => {
+        const p = buscarPieza(r.codigo);
+        return p ? [{ ...r, pieza: p }] : [];
+      })
+    : [];
 
   return (
     <Tarjeta className="p-5 md:p-6">
@@ -108,7 +109,7 @@ function Detalle({ pieza, alElegir }: { pieza: PiezaCatalogo; alElegir: (codigo:
         <>
           <h3 className="mt-6 text-lg font-bold">Se pide junto con</h3>
           <ul className="mt-2 space-y-2">
-            {seCompraCon.map((p) => (
+            {seCompraCon.map(({ pieza: p, juntos, de, pct }) => (
               <li key={p.codigo}>
                 <button type="button" onClick={() => alElegir(p.codigo)} className="flex w-full items-center gap-3 rounded-md border border-linea px-3 py-2 text-left transition-colors hover:border-tinta">
                   <FotoPieza src={urlFoto(p.foto)} alt="" categoria={categoria(p)} className="h-10 w-10" />
@@ -118,11 +119,19 @@ function Detalle({ pieza, alElegir }: { pieza: PiezaCatalogo; alElegir: (codigo:
                       {p.codigo} · {p.marca}
                     </span>
                   </span>
-                  <span className="cifra text-sm font-bold">{cifra(p.precio)}</span>
+                  <span className="shrink-0 text-right">
+                    <span className="cifra block text-sm font-bold">{porcentaje(pct)}</span>
+                    <span className="block whitespace-nowrap text-xs text-texto-3">
+                      en {juntos} de {de} pedidos
+                    </span>
+                  </span>
                 </button>
               </li>
             ))}
           </ul>
+          <p className="mt-1.5 text-xs text-texto-3">
+            Del historial de pedidos: piezas que salen en al menos el {estado.relacionados.umbral} % de los pedidos que traen esta, con 2 pedidos en común o más.
+          </p>
         </>
       )}
     </Tarjeta>
@@ -158,7 +167,8 @@ export function Catalogo() {
   const actual = elegido ? catalogo.find((p) => p.codigo === elegido) ?? null : null;
 
   useEffect(() => {
-    if (!elegido && visibles[0] && window.matchMedia("(min-width: 1024px)").matches) setElegido(visibles[0].codigo);
+    if (elegido || !visibles[0] || new URLSearchParams(window.location.search).get("codigo")) return;
+    if (window.matchMedia("(min-width: 1024px)").matches) setElegido(visibles[0].codigo);
   }, [elegido, visibles]);
 
   return (

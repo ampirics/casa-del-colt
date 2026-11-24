@@ -13,8 +13,8 @@ import { Campo, Casilla, Etiqueta, Interruptor, OpcionesTarjeta, Selector, Texto
 import { EstadoVacio, Tarjeta } from "@/components/ui/datos";
 import { ItemLista, VistaDividida } from "@/components/ui/dividida";
 import { CANALES } from "@/components/pedidos/estado";
-import { useDemo } from "@/datos/demo";
-import { LISTAS, TIPOS, VENDEDORES } from "@/datos/semilla";
+import { useDemo, vendedoresActivos } from "@/datos/demo";
+import { LISTAS, TIPOS } from "@/datos/semilla";
 import type { Solicitud, TipoCliente } from "@/lib/mayoreo";
 import { cuando } from "@/lib/formato";
 import { cn, esperar } from "@/lib/utils";
@@ -22,7 +22,13 @@ import { cn, esperar } from "@/lib/utils";
 function Detalle({ solicitud, alResolver }: { solicitud: Solicitud; alResolver: () => void }) {
   const { estado, enviar } = useDemo();
   const { abrir } = usePaneles();
-  const [datos, setDatos] = useState({ ...solicitud.sugerido, limite: String(solicitud.sugerido.limite), lista_blanca: false });
+  const vendedores = vendedoresActivos(estado);
+  const [datos, setDatos] = useState({
+    ...solicitud.sugerido,
+    vendedor: vendedores.includes(solicitud.sugerido.vendedor) ? solicitud.sugerido.vendedor : (vendedores[0] ?? ""),
+    limite: String(solicitud.sugerido.limite),
+    lista_blanca: false,
+  });
   const [verificado, setVerificado] = useState(false);
   const [aprobando, setAprobando] = useState(false);
   const [rechazar, setRechazar] = useState(false);
@@ -107,7 +113,7 @@ function Detalle({ solicitud, alResolver }: { solicitud: Solicitud; alResolver: 
           <div>
             <Etiqueta htmlFor="s-vendedor">Vendedor asignado</Etiqueta>
             <Selector id="s-vendedor" value={datos.vendedor} onChange={(e) => setDatos({ ...datos, vendedor: e.target.value })}>
-              {VENDEDORES.map((t) => (
+              {vendedores.map((t) => (
                 <option key={t}>{t}</option>
               ))}
             </Selector>
@@ -115,6 +121,7 @@ function Detalle({ solicitud, alResolver }: { solicitud: Solicitud; alResolver: 
           <div>
             <Etiqueta htmlFor="s-limite">Límite inicial (RD$)</Etiqueta>
             <Campo id="s-limite" inputMode="numeric" className="cifra" value={datos.limite} onChange={(e) => setDatos({ ...datos, limite: e.target.value })} />
+            <p className="mt-1.5 text-sm text-texto-2">Con 0 queda de contado: paga antes del despacho.</p>
           </div>
         </div>
       )}

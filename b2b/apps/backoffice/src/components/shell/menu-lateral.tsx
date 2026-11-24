@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { motion } from "framer-motion";
 import * as RM from "@radix-ui/react-dropdown-menu";
-import { Check, ChevronDown, ChevronsUpDown, RotateCcw } from "lucide-react";
+import { Check, ChevronDown, RotateCcw } from "lucide-react";
 import { toast } from "@/lib/avisos";
 import { Logotipo } from "@/components/marca/logotipo";
 import { Destello, Icono } from "@/components/marca/icono";
@@ -16,39 +16,18 @@ import { modulosDe, NOMBRE_ROL } from "@/lib/permisos";
 import { cn, iniciales } from "@/lib/utils";
 import { transicion } from "@/lib/movimiento";
 
-const FUTUROS = ["CRM", "Inventario", "Contabilidad"];
-
 const estiloMenu =
   "z-50 min-w-[260px] overflow-hidden rounded-md border border-[#2A2A2A] bg-[#111] p-1 text-white shadow-menu data-[state=closed]:animate-out data-[state=open]:animate-in data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95";
 
-function SelectorModulo() {
+function RotuloModulo() {
   return (
-    <RM.Root>
-      <RM.Trigger className="group flex h-14 w-full items-center gap-3 rounded-[3px] border border-[#2E2E2E] bg-[#0D0D0D] px-3 text-left transition-colors hover:border-[#4A4A4A] data-[state=open]:border-[#5A5A5A]">
-        <span className="titular flex h-9 w-9 items-center justify-center rounded-[3px] bg-rojo-fuerte text-lg text-white">M</span>
-        <span className="min-w-0 flex-1">
-          <span className="block text-xs text-menu-tenue">Módulo</span>
-          <span className="titular block text-lg leading-tight">Mayoreo</span>
-        </span>
-        <ChevronsUpDown className="h-4 w-4 text-menu-tenue" />
-      </RM.Trigger>
-      <RM.Portal>
-        <RM.Content align="start" sideOffset={6} className={estiloMenu}>
-          <RM.Item className="flex h-11 items-center gap-3 rounded-[3px] px-3 text-sm font-semibold outline-none data-[highlighted]:bg-white/10">
-            <span className="titular flex h-6 w-6 items-center justify-center rounded-[2px] bg-rojo-fuerte text-xs">M</span>
-            Mayoreo
-            <Check className="ml-auto h-4 w-4 text-rojo" strokeWidth={3} />
-          </RM.Item>
-          {FUTUROS.map((m) => (
-            <RM.Item key={m} disabled className="flex h-11 items-center gap-3 rounded-[3px] px-3 text-sm text-white/45 outline-none">
-              <span className="h-6 w-6 rounded-[2px] border border-white/20" />
-              {m}
-              <span className="ml-auto text-xs">Próximamente</span>
-            </RM.Item>
-          ))}
-        </RM.Content>
-      </RM.Portal>
-    </RM.Root>
+    <div className="flex h-14 w-full items-center gap-3 rounded-[3px] border border-[#2E2E2E] bg-[#0D0D0D] px-3">
+      <span className="titular flex h-9 w-9 items-center justify-center rounded-[3px] bg-rojo-fuerte text-lg text-white">M</span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-xs text-menu-tenue">Módulo</span>
+        <span className="titular block text-lg leading-tight">Mayoreo</span>
+      </span>
+    </div>
   );
 }
 
@@ -133,12 +112,8 @@ export function MenuLateral({ alNavegar }: { alNavegar?: () => void }) {
         <Logotipo />
       </div>
       <div className="px-4">
-        <SelectorModulo />
+        <RotuloModulo />
       </div>
-      <p className="mt-2.5 flex items-center gap-2 px-6 text-xs text-[#8A8A8A]">
-        <span className="h-1.5 w-1.5 bg-[#4A4A4A]" aria-hidden="true" />
-        {FUTUROS.join(" · ")} · próximamente
-      </p>
       <div className="mx-4 my-3 h-px bg-menu-linea" />
       <div className="relative min-h-0 flex-1">
         <nav ref={lista} aria-label="Secciones de Mayoreo" className="h-full overflow-y-auto px-3 pb-2">

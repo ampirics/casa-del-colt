@@ -12,6 +12,12 @@ Lo que el backoffice usa hoy con datos de demo locales y el contrato (`paquetes/
 | `Devolucion.estado` | `cambio_enviado` | "Aceptar · cambio de pieza" no emite nota de crédito |
 | `/v1/bo/demanda-no-atendida` | `motivo`, `marca`, `codigo`, `tiendas_nombres`, `ultima`, `antes`, `unidades` | Motivo, tendencia y venta perdida estimada |
 | `PiezaDetalle.almacenes` | `comprometido` | Columna de BO-08 |
+| `PiezaDetalle.se_compra_con` | por pieza: `juntos`, `de`, `pct` | «Se pide junto con» muestra «en 3 de 4 pedidos» |
+| `Regla` | `ayudas` (texto de cada opción) y `numero` (`etiqueta`, `unidad`, `minimo`, `maximo`, `por_defecto`) | Explicar cada opción y editar el número de una regla (días o %) |
+| Regla `precios_visibles` | opción `ocultos` | Se puede buscar pero no se ven precios |
+| Regla `productos_relacionados` (nueva) | `on`/`off` y umbral en % | Umbral de «Se pide junto con» |
+| `Cliente` | `pago` (`credito`, `contado`), `precios` (`regla`, `ver`, `ocultar`), `telefono`, `contacto` | Tipo de pago, precios por cliente y datos de contacto |
+| `Vendedor` | `activo`, `meta_mes`, `tope_descuento_pct` | Baja y reactivación, meta y tope por vendedor |
 
 ## Endpoints nuevos
 
@@ -38,6 +44,12 @@ Lo que el backoffice usa hoy con datos de demo locales y el contrato (`paquetes/
 | `GET /v1/bo/auditoria` | `{fecha, usuario, texto}[]` | BO-12 |
 | `GET /v1/bo/config/transferencias`, `PUT` igual | `ConfigTransferencias` | BO-21 |
 | `GET /v1/bo/config/mapa`, `PUT` igual | `{api_key}` | Configuración, pestaña Mapa; hoy la clave se guarda en el navegador |
+| `POST /v1/bo/vendedores`, `PATCH /v1/bo/vendedores/{codigo}` | `Vendedor` | Vendedores: alta y edición (comisión, meta, tope) |
+| `POST /v1/bo/vendedores/{codigo}/baja` `{pasar_a}`, `POST /v1/bo/vendedores/{codigo}/reactivar` | `Vendedor` | Vendedores: la baja reasigna la cartera |
+| `PUT /v1/bo/clientes/{id}/vendedor` `{vendedor}` | `Cliente` | Mover un cliente de cartera |
+| `POST /v1/bo/clientes/{id}/usuarios`, `DELETE /v1/bo/clientes/{id}/usuarios/{correo}` | `Cliente` | BO-07, usuarios de la tienda |
+| `POST /v1/bo/relacionados/recalcular` | `{total, piezas, pedidos, umbral, calculado}` | Configuración, «Recalcular ahora» |
+| `POST /v1/bo/demanda-no-atendida/{id}/proponer` | fila con `propuesta` | BO-10, «Proponer a compras» |
 | `GET /v1/bo/vendedores/posiciones` | `{codigo, lat, lon, hora, visita}[]` | Vendedores, «Dónde están»; hoy son posiciones de ejemplo |
 
 El dashboard (`GET /v1/bo/dashboard`) se puede quedar como está si además se agregan `anoche` (pedidos de 7:00 p.m. a 7:00 a.m.), `variacion` contra el mismo día de la semana pasada y `tiendas` (pedidos de la semana por tienda del piloto); hoy el backoffice los calcula de los pedidos.

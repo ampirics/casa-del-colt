@@ -309,8 +309,8 @@ export function Dashboard() {
                   <Td>
                     {cliente.bloqueada ? (
                       <Insignia tono="alerta">Bloqueada por atraso</Insignia>
-                    ) : cliente.limite === 0 ? (
-                      <Insignia tono="aviso">Paga antes</Insignia>
+                    ) : cliente.pago === "contado" ? (
+                      <Insignia tono="aviso">Contado</Insignia>
                     ) : (
                       <Insignia tono="exito">Activa</Insignia>
                     )}

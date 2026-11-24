@@ -9,7 +9,7 @@ import { Icono } from "@/components/marca/icono";
 import { usePaneles } from "@/components/shell/paneles";
 import { DialogoParcial, DialogoRechazar } from "@/components/pedidos/dialogos";
 import { CANALES } from "@/components/pedidos/estado";
-import { useDemo, creditoDe, usoConPedido } from "@/datos/demo";
+import { TEXTO_CONTADO, useDemo, creditoDe, usoConPedido } from "@/datos/demo";
 import type { PedidoBO } from "@/lib/mayoreo";
 import { cuando, porcentaje, rd } from "@/lib/formato";
 import { cn, esperar } from "@/lib/utils";
@@ -54,7 +54,7 @@ export function AprobacionCompacta({ pedido }: { pedido: PedidoBO }) {
         <span className="cifra whitespace-nowrap text-lg font-extrabold">{rd(pedido.total)}</span>
       </div>
       <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-        <span className="text-sm font-bold text-rojo-oscuro">{uso !== null ? `Uso del límite ${porcentaje(uso)}` : "Sin crédito"}</span>
+        <span className="text-sm font-bold text-rojo-oscuro">{uso !== null ? `Uso del límite ${porcentaje(uso)}` : TEXTO_CONTADO}</span>
         <span className="flex gap-2">
           <Boton tamano="sm" variante="peligro" onClick={() => setRechazar(true)}>
             Rechazar
