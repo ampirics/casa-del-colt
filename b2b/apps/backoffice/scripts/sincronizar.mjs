@@ -17,6 +17,9 @@ for (const archivo of ["tiendas.json", "cuentas.json", "vendedores.json"]) {
   cpSync(join(datos, archivo), join(generado, archivo));
 }
 
+mkdirSync(join(app, "public", "mapa"), { recursive: true });
+cpSync(join(app, "node_modules", "maplibre-gl", "dist", "maplibre-gl-worker.mjs"), join(app, "public", "mapa", "maplibre-gl-worker.mjs"));
+
 const iconos = {};
 for (const archivo of readdirSync(join(marca, "iconos"))) {
   if (!archivo.endsWith(".svg") || archivo.startsWith("_")) continue;

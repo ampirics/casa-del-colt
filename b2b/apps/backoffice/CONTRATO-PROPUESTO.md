@@ -37,5 +37,7 @@ Lo que el backoffice usa hoy con datos de demo locales y el contrato (`paquetes/
 | `GET /v1/bo/reportes?periodo=mes o trimestre` | top productos, top clientes, pedidos por hora, clientes inactivos | BO-11 |
 | `GET /v1/bo/auditoria` | `{fecha, usuario, texto}[]` | BO-12 |
 | `GET /v1/bo/config/transferencias`, `PUT` igual | `ConfigTransferencias` | BO-21 |
+| `GET /v1/bo/config/mapa`, `PUT` igual | `{api_key}` | Configuración, pestaña Mapa; hoy la clave se guarda en el navegador |
+| `GET /v1/bo/vendedores/posiciones` | `{codigo, lat, lon, hora, visita}[]` | Vendedores, «Dónde están»; hoy son posiciones de ejemplo |
 
 El dashboard (`GET /v1/bo/dashboard`) se puede quedar como está si además se agregan `anoche` (pedidos de 7:00 p.m. a 7:00 a.m.), `variacion` contra el mismo día de la semana pasada y `tiendas` (pedidos de la semana por tienda del piloto); hoy el backoffice los calcula de los pedidos.

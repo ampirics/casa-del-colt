@@ -10,4 +10,5 @@ apps/movil
 apps/web
 apps/demo
 apps/backoffice/public/marca
+apps/backoffice/public/mapa
 apps/backoffice/src/datos/generado
