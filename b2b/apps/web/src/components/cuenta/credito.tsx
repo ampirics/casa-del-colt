@@ -28,7 +28,13 @@ export function TarjetaCredito({ credito, carrito }: { credito: Credito; carrito
   if (credito.limite <= 0) {
     return (
       <div className="tarjeta p-5">
-        <p className="font-semibold text-texto-2">Sin crédito</p>
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <p className={cn("text-xs font-bold uppercase tracking-wider", credito.usado > 0 ? "text-rojo-oscuro" : "text-texto-3")}>Debes</p>
+            <p className={cn("cifra text-4xl font-extrabold italic", credito.usado > 0 && "text-rojo-oscuro")}>{rd(credito.usado)}</p>
+          </div>
+          <p className="font-semibold">Tienda de contado</p>
+        </div>
         <p className="mt-2 text-texto-2">Tu tienda paga con tarjeta o transferencia antes del despacho.</p>
       </div>
     );
@@ -36,18 +42,20 @@ export function TarjetaCredito({ credito, carrito }: { credito: Credito; carrito
   const pasa = (carrito?.pasa_del_disponible_por ?? 0) > 0;
   return (
     <div className="tarjeta p-5">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <p className="font-semibold text-texto-2">Crédito disponible</p>
-        <p className="text-sm text-texto-3">Plazo {credito.plazo_dias} días</p>
+      <div className="grid grid-cols-2 gap-5">
+        <div>
+          <p className={cn("text-xs font-bold uppercase tracking-wider", credito.usado > 0 ? "text-rojo-oscuro" : "text-texto-3")}>Debes</p>
+          <p className={cn("cifra text-3xl font-extrabold italic sm:text-4xl", credito.usado > 0 && "text-rojo-oscuro")}>{rd(credito.usado)}</p>
+        </div>
+        <div className="border-l border-linea pl-5">
+          <p className="text-xs font-bold uppercase tracking-wider text-texto-3">Crédito disponible</p>
+          <p className={cn("cifra text-3xl font-extrabold italic sm:text-4xl", credito.disponible < 0 && "text-rojo-oscuro")}>{rd(credito.disponible)}</p>
+        </div>
       </div>
-      <p className="mt-2 flex flex-wrap items-baseline gap-x-2">
-        <span className={cn("cifra text-4xl font-extrabold italic", credito.disponible < 0 && "text-rojo-oscuro")}>{rd(credito.disponible)}</span>
-        <span className="cifra text-texto-2">de {rd(credito.limite)}</span>
-      </p>
       <BarraCredito credito={credito} carrito={carrito} className="mt-4" />
       <div className="mt-2 flex flex-wrap justify-between gap-x-4 gap-y-1 text-sm">
         <span className="cifra text-texto-2">
-          Usado {rd(credito.usado)} · {porcentaje((credito.usado / credito.limite) * 100)}
+          Límite {rd(credito.limite)} · usado {porcentaje((credito.usado / credito.limite) * 100)} · plazo {credito.plazo_dias} días
         </span>
         {pasa && (
           <span className="flex items-center gap-1.5 font-semibold text-rojo-oscuro">
