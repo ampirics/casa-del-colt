@@ -142,10 +142,10 @@ const ACTOS: Acto[] = [
           "No es una persona contestando: es el sistema. Consulta la pieza, el precio y la existencia, y arma el pedido.",
         ],
         hacer: [
-          "Tocar «Hola» y Enviar.",
+          "Escribir «Hola» y Enviar.",
           "«Ver menú» → «Consultar pieza por código» → «Enviar».",
-          "Tocar «LC201115».",
-          "Tocar «12» y Enviar.",
+          "Escribir «LC201115» y Enviar.",
+          "Escribir «12» y Enviar.",
           "«Agregar 12 × KAYABA» → «Ver resumen» → «Confirmar pedido».",
         ],
         ver: "«Pedido P-26-10874 recibido · RD$ 42,182.64. Está aprobado y ya entró a SAP.»",

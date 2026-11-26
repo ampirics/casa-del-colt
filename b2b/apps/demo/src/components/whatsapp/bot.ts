@@ -75,4 +75,3 @@ export function fotoDe(piezas: PiezaCatalogo[]) {
   return urlFoto(piezas.find((p) => p.foto)?.foto ?? null);
 }
 
-export const SUGERENCIAS_CODIGO = ["LC201115", "SP1142", "MD620563"];

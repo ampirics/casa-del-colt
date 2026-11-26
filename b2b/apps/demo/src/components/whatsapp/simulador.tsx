@@ -8,7 +8,7 @@ import { Check, CheckCheck, ChevronDown, ChevronLeft, Circle, List, MoreVertical
 import { useAhora, useConsola, siguienteIdPedido, creditoTienda, PORTAL_URL } from "@/datos/consola";
 import { construirLineas, totales } from "@/datos/semilla";
 import { buscarPieza, nombreCorto } from "@/datos/catalogo";
-import { anios, buscarPorCodigo, detalleGrupo, fotoDe, MARCAS, modelos, piezasDe, SUGERENCIAS_CODIGO, textoExistencia } from "./bot";
+import { anios, buscarPorCodigo, detalleGrupo, fotoDe, MARCAS, modelos, piezasDe, textoExistencia } from "./bot";
 import { ListaEventos, EnVivo } from "@/components/consola/eventos";
 import { Reloj } from "@/components/shell/barra-consola";
 import { ESTADOS_TEXTO } from "./textos";
@@ -213,7 +213,7 @@ export function SimuladorWhatsApp() {
 
     if (id === "op:codigo") {
       return responder(
-        [{ contenido: { tipo: "texto", texto: "Escribe el código o la referencia de fábrica de la pieza." }, botones: SUGERENCIAS_CODIGO.map((c) => ({ id: `codigo:${c}`, texto: c })) }],
+        [{ contenido: { tipo: "texto", texto: "Escribe el código o la referencia de fábrica de la pieza." } }],
         { paso: "codigo_pieza" },
       );
     }
@@ -451,7 +451,6 @@ export function SimuladorWhatsApp() {
   }
 
   const ultimoBot = [...conv.mensajes].reverse().find((m) => m.de === "bot")?.id;
-  const sugerencias = conv.paso === "rnc" ? ["131482075", "132901142"] : conv.paso === "cantidad" ? ["6", "12", "24"] : conv.mensajes.length === 0 ? ["Hola"] : [];
   const opcionesTienda = useMemo(
     () => [
       ...estado.clientes.filter((c) => c.piloto).map((c) => ({ id: c.id, texto: c.nombre, detalle: c.bloqueada ? "bloqueada por atraso" : c.limite === 0 ? "sin crédito" : "con crédito" })),
@@ -560,16 +559,6 @@ export function SimuladorWhatsApp() {
                 )}
               </AnimatePresence>
             </div>
-
-            {sugerencias.length > 0 && (
-              <div className="flex gap-2 overflow-x-auto px-3 pb-2">
-                {sugerencias.map((s) => (
-                  <button key={s} type="button" onClick={() => setTexto(s)} className="shrink-0 rounded-full bg-white px-3 py-1.5 text-sm font-semibold text-[#0373B5] shadow-[0_1px_1px_rgb(0_0_0/0.1)]">
-                    {s}
-                  </button>
-                ))}
-              </div>
-            )}
 
             <form onSubmit={alEnviar} className="flex items-center gap-2 px-3 pb-4 pt-1">
               <label htmlFor="mensaje" className="sr-only">Escribe un mensaje</label>
