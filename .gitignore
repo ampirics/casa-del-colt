@@ -1,0 +1,32 @@
+# Secretos: nunca al repo
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+
+# Dependencias y builds
+node_modules/
+.next/
+out/
+dist/
+build/
+*.tsbuildinfo
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.expo/
+
+# Datos y ruido local
+*.log
+*.zip
+*.sqlite3
+.claude/
+.DS_Store
+.vscode/
+*.code-workspace
