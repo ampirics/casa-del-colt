@@ -1,0 +1,79 @@
+# Se suma a docker-compose.yml en el servidor de pruebas. Todo queda publicado
+# solo en 127.0.0.1; a internet sale por Caddy.
+services:
+  api:
+    restart: unless-stopped
+    environment:
+      API_URL: https://portal.${DOMINIO:?}
+      FOTOS_URL: https://portal.${DOMINIO}/fotos
+      AZUL_URL_PUBLICA: https://azul.${DOMINIO}
+      PORTAL_URL: http://web:4110
+      BACKOFFICE_URL: http://backoffice:4120
+      CONSOLA_URL: http://demo:4130
+      SECRETO_SESION: ${SECRETO_SESION:?}
+      AZUL_SECRETO: ${AZUL_SECRETO:?}
+    ports: !override
+      - "127.0.0.1:8100:4100"
+
+  sap:
+    restart: unless-stopped
+    environment:
+      API_URL: https://portal.${DOMINIO}
+      FOTOS_URL: https://portal.${DOMINIO}/fotos
+    ports: !override
+      - "127.0.0.1:8140:4140"
+
+  azul:
+    restart: unless-stopped
+    environment:
+      AZUL_SECRETO: ${AZUL_SECRETO:?}
+    ports: !override
+      - "127.0.0.1:8150:4150"
+
+  api-falsa:
+    restart: unless-stopped
+
+  db:
+    restart: unless-stopped
+    ports: !reset []
+
+  correo:
+    restart: unless-stopped
+    ports: !override
+      - "127.0.0.1:8160:8025"
+
+  fotos:
+    restart: unless-stopped
+    ports: !override
+      - "127.0.0.1:8180:80"
+
+  web:
+    restart: unless-stopped
+    build:
+      args:
+        NEXT_PUBLIC_API_URL: https://portal.${DOMINIO}
+        NEXT_PUBLIC_FOTOS_URL: https://portal.${DOMINIO}/fotos
+    ports: !override
+      - "127.0.0.1:8110:4110"
+
+  backoffice:
+    restart: unless-stopped
+    build:
+      args:
+        NEXT_PUBLIC_API_URL: https://panel.${DOMINIO}
+        NEXT_PUBLIC_FOTOS_URL: https://panel.${DOMINIO}/fotos
+    ports: !override
+      - "127.0.0.1:8120:4120"
+
+  demo:
+    restart: unless-stopped
+    build:
+      args:
+        NEXT_PUBLIC_API_URL: https://consola.${DOMINIO}
+        NEXT_PUBLIC_FOTOS_URL: https://consola.${DOMINIO}/fotos
+        NEXT_PUBLIC_PORTAL_URL: https://portal.${DOMINIO}
+        NEXT_PUBLIC_BACKOFFICE_URL: https://panel.${DOMINIO}
+        NEXT_PUBLIC_CONSOLA_URL: https://consola.${DOMINIO}
+        NEXT_PUBLIC_MAILPIT_URL: https://correo.${DOMINIO}
+    ports: !override
+      - "127.0.0.1:8130:4130"

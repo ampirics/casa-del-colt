@@ -1,0 +1,48 @@
+# Bloques del ambiente de prueba del Colt. Se agregan al final de
+# /opt/caddy/Caddyfile, reemplazando DOMINIO, USUARIO, HASH y PASE.
+# Una sola entrada con usuario y clave en /_entrar deja un pase que vale
+# para todos los nombres de DOMINIO durante 30 días.
+(colt_sitio) {
+	route {
+		@entrar path /_entrar
+		basic_auth @entrar {
+			USUARIO HASH
+		}
+		header @entrar Set-Cookie "colt_pase=PASE; Domain=DOMINIO; Path=/; Max-Age=2592000; Secure; HttpOnly; SameSite=Lax"
+		redir @entrar / 302
+
+		@sin_pase not header Cookie *colt_pase=PASE*
+		redir @sin_pase /_entrar 302
+
+		handle_path /fotos/* {
+			reverse_proxy 127.0.0.1:8180
+		}
+		@api path /v1/* /salud
+		reverse_proxy @api 127.0.0.1:8100
+		reverse_proxy 127.0.0.1:{args[0]}
+	}
+}
+
+portal.DOMINIO {
+	import colt_sitio 8110
+}
+
+panel.DOMINIO {
+	import colt_sitio 8120
+}
+
+consola.DOMINIO {
+	import colt_sitio 8130
+}
+
+sap.DOMINIO {
+	import colt_sitio 8140
+}
+
+azul.DOMINIO {
+	import colt_sitio 8150
+}
+
+correo.DOMINIO {
+	import colt_sitio 8160
+}
