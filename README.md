@@ -5,6 +5,7 @@ Todo lo que Ampirics construye para La Casa del Colt, un producto por carpeta.
 | Carpeta | Qué es |
 |---|---|
 | `b2b/` | LCDC Autopartes: plataforma mayorista (app, portal web, panel de administración, WhatsApp e integración con SAP Business One). Empieza por `b2b/README.md` y `b2b/docs/documento-360.md`. |
+| `frontend/assets/colt/` | Catálogo real del Colt (`productos.json`) y sus fotos. Lo leen la API, las tres apps web y la app móvil. |
 | `docs/` | Documentos del cliente que no son de un solo producto: alcance y análisis de referencias. |
 
 Cuando llegue la venta al detalle va en `b2c/`, al lado de `b2b/`, para reutilizar la marca, el catálogo y la conexión con SAP.
